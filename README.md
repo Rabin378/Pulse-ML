@@ -20,12 +20,28 @@ Instead of relying on slow interpreted scripts or external SQL databases, PulseM
 
 ```text
 pulse-ml/
-├── Dockerfile              # Multi-core GCC 13 container build for Google Cloud Run
-├── include/
-│   └── httplib.h           # Single-header C++ HTTP/HTTPS server library
-├── public/
-│   ├── index.html          # Interactive dashboard, Chart.js studio & SEO metadata
-│   ├── robots.txt          # Search engine crawler directives
-│   └── sitemap.xml         # Google Search Console XML sitemap
+├── Dockerfile              # Builds and runs the C++ server
+├── index.html              # Interactive dashboard
+├── robots.txt
+├── sitemap.xml
 └── src/
-    └── main.cpp            # C++17 CSV parser, statistical engine & REST API
+    ├── httplib.h           # HTTP server library
+    └── main.cpp            # CSV parser, statistics and API routes
+```
+
+## Run locally
+
+From the repository root, compile the server with a C++17 compiler on Linux or macOS, then start it in the same directory so it can find `index.html`.
+
+```sh
+g++ -std=c++17 -O2 src/main.cpp -pthread -o pulseml
+./pulseml
+```
+
+Open [the dashboard](http://localhost:8080) to explore the built-in sample. It generates 1,000 rows of e-commerce data, so you can try the charts before uploading a CSV.
+
+To check the API from a second terminal, run the command below. The JSON response should include `"total_rows":1000` and a `stats` array with one entry per numeric column.
+
+```sh
+curl -fsS http://localhost:8080/api/sample
+```
