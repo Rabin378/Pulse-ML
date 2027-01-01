@@ -7,6 +7,18 @@ Instead of relying on slow interpreted scripts or external SQL databases, PulseM
 ---
 
 ## Key Features
+## Try Pulse-ML with a small CSV
+
+Save these four lines as `sales.csv`, then drag the file into the Pulse-ML dashboard.
+
+```csv
+day,revenue
+1,100
+2,150
+3,200
+```
+
+Check the summary for `revenue`. You should see a count of **3**, a mean of **150**, and a maximum of **200**. Switch to the line chart and look for two equal increases of **50**.
 
 - **Bare-Metal C++17 Compute Engine:** Multi-threaded HTTP REST server (`cpp-httplib`) engineered for sub-millisecond data profiling without Python's Global Interpreter Lock (GIL).
 - **Zero-Copy CSV Ingestion:** Drag-and-drop any `.csv` spreadsheet to automatically detect numeric features and compute `count`, `mean`, `std_dev`, `min`, `median`, and `max`.
