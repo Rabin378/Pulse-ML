@@ -13,6 +13,7 @@
 #include "cleaning/row_filter.hpp"
 #include "cleaning/csv_export.hpp"
 #include "cleaning/outlier.hpp"
+#include "cleaning/export_guard.hpp"
 #include <limits>
 #include <locale>
 #include <utility>
@@ -137,7 +138,8 @@ struct CleaningTable {
 };
 
 CleaningTable parse_cleaning_csv(
-    const std::string& csv_text
+    const std::string& csv_text,
+    bool allow_empty = false
 ) {
     CleaningTable table;
 
@@ -227,11 +229,11 @@ CleaningTable parse_cleaning_csv(
         table.rows.push_back(std::move(row));
     }
 
-    if (table.rows.empty()) {
-        throw std::invalid_argument(
-            "CSV contains no data rows"
-        );
-    }
+   if (table.rows.empty() && !allow_empty) {
+    throw std::invalid_argument(
+        "CSV contains no data rows"
+    );
+}
 
     return table;
 }
@@ -1290,7 +1292,118 @@ svr.Post("/api/outliers",
         }
     }
 );
+// ============================================
+// PROTECTED CSV DOWNLOAD API
+// ============================================
 
+svr.Post("/api/export",
+    [&](const httplib::Request& req,
+        httplib::Response& res) {
+
+        // Validate authentication
+        {
+            std::lock_guard<std::mutex> lock(
+                serviceMutex
+            );
+
+            if (!sessions.validateSession(
+                    bearer(req)
+                )) {
+
+                error(
+                    res,
+                    401,
+                    "Unauthorized: Valid session token required"
+                );
+
+                return;
+            }
+        }
+
+        try {
+
+            // Reject empty requests
+            if (req.body.empty()) {
+
+                error(
+                    res,
+                    400,
+                    "CSV data is required"
+                );
+
+                return;
+            }
+
+            // Parse the submitted cleaned CSV
+            auto table =
+                parse_cleaning_csv(
+                    req.body,
+                    true
+                );
+
+            // Validate column headers
+            Cleaning::checkExportRow(
+                table.headers
+            );
+
+            // Validate all data cells
+            for (const auto& row : table.rows) {
+
+                Cleaning::checkExportRow(row);
+            }
+
+            // Generate properly escaped CSV
+            const std::string csv =
+                Cleaning::exportCSV(
+                    table.headers,
+                    table.rows
+                );
+
+            // Limit generated output
+            constexpr std::size_t MAX_EXPORT_SIZE =
+                20 * 1024 * 1024;
+
+            if (csv.size() > MAX_EXPORT_SIZE) {
+
+                error(
+                    res,
+                    413,
+                    "Export exceeds 20 MB"
+                );
+
+                return;
+            }
+
+            // Download response headers
+            res.set_header(
+                "Content-Disposition",
+                "attachment; filename=\"pulseml-cleaned.csv\""
+            );
+
+            // Return CSV content
+            res.set_content(
+                csv,
+                "text/csv; charset=utf-8"
+            );
+        }
+        catch (const std::invalid_argument& e) {
+
+            error(
+                res,
+                400,
+                e.what()
+            );
+        }
+        catch (const std::exception&) {
+
+            error(
+                res,
+                500,
+                "Unable to generate CSV export"
+            );
+        }
+    }
+);
 
     svr.Get("/api/sample",
     [](const httplib::Request&,
