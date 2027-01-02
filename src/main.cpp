@@ -3,6 +3,12 @@
 #endif
 
 #include "httplib.h"
+#include "auth/database.hpp"
+#include "auth/security.hpp"
+#include "auth/user.hpp"
+#include "auth/session.hpp"
+#include <fstream>
+#include <filesystem>
 #include <algorithm>
 #include <stdexcept>
 #include <cstdlib>
@@ -18,21 +24,6 @@
 #include <chrono>
 #include <mutex>
 #include <unordered_map>
-
-// Thread-safe session & rate-limit store
-std::mutex auth_mutex;
-std::unordered_map<std::string, std::string> active_sessions; // token -> email
-std::unordered_map<std::string, int> ip_request_counts;
-
-// Generate a 32-character cryptographic hex session token
-std::string generate_session_token() {
-    std::random_device rd;
-    std::mt19937_64 gen(rd());
-    std::uniform_int_distribution<uint64_t> dis;
-    std::ostringstream oss;
-    oss << std::hex << dis(gen) << dis(gen);
-    return oss.str();
-}
 
 // Apply strict HTTP security headers to every response
 void set_security_headers(httplib::Response& res) {
@@ -253,90 +244,106 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
     return json.str();
 }
 
-int main() {
-    httplib::Server svr;
+namespace {
+void error(httplib::Response& res, int status, const std::string& message) {
+    res.status = status;
+    res.set_content("{\"error\":\"" + escape_json(message) + "\"}", "application/json");
+}
+std::string bearer(const httplib::Request& req) {
+    auto value = req.get_header_value("Authorization");
+    return value.rfind("Bearer ", 0) == 0 ? value.substr(7) : "";
+}
+}
 
-    // Prevent memory exhaustion and keep the service responsive.
+int main() {
+    if (!Security::initialize()) return 1;
+    const char* home = std::getenv("HOME");
+    if (!home) return 1;
+    Database database;
+    if (!database.open(std::string(home) + "/.pulseml/pulseml.db") ||
+        !database.initialize()) return 1;
+    UserService users(database);
+    SessionService sessions(database);
+    if (!sessions.cleanupExpiredSessions()) return 1;
+    std::mutex serviceMutex, rateMutex;
+    using Clock = std::chrono::steady_clock;
+    auto window = Clock::now();
+    std::unordered_map<std::string, unsigned> attempts;
+    httplib::Server svr;
     svr.set_payload_max_length(10 * 1024 * 1024);
     svr.set_read_timeout(5, 0);
     svr.set_write_timeout(5, 0);
-
-    // Global middleware for security headers and rate limiting.
-    svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
+    svr.set_pre_routing_handler([&](const httplib::Request& req, httplib::Response& res) {
         set_security_headers(res);
-
-        std::lock_guard<std::mutex> lock(auth_mutex);
-        if (++ip_request_counts[req.remote_addr] > 500) {
-            res.status = 429;
-            res.set_content(R"({"error":"Rate limit exceeded"})", "application/json");
-            return httplib::Server::HandlerResponse::Handled;
+        if (req.path.rfind("/api/", 0) == 0) res.set_header("Cache-Control", "no-store");
+        if (req.path == "/api/login" || req.path == "/api/register") {
+            std::lock_guard<std::mutex> lock(rateMutex);
+            if (Clock::now() - window >= std::chrono::minutes(1)) {
+                attempts.clear(); window = Clock::now();
+            }
+            if (++attempts[req.remote_addr] > 10) {
+                res.set_header("Retry-After", "60");
+                error(res, 429, "Too many authentication requests");
+                return httplib::Server::HandlerResponse::Handled;
+            }
         }
         return httplib::Server::HandlerResponse::Unhandled;
     });
-
-    // Serve the frontend from the project root so index.html is available.
-    svr.set_mount_point("/", ".");
-
-    // Login endpoint: email|password -> session token
-    svr.Post("/api/login", [](const httplib::Request& req, httplib::Response& res) {
-        auto sep = req.body.find('|');
-        if (sep == std::string::npos || req.body.size() > 256) {
-            res.status = 400;
-            res.set_content(R"({"error":"Invalid credentials format"})", "application/json");
-            return;
+    // Serve only the intended HTML file, never the repository or database.
+    auto page = [](const httplib::Request&, httplib::Response& res) {
+        std::ifstream file("index.html", std::ios::binary);
+        if (!file) { error(res, 404, "Frontend not found"); return; }
+        std::ostringstream content; content << file.rdbuf();
+        res.set_content(content.str(), "text/html; charset=utf-8");
+    };
+    svr.Get("/", page);
+    svr.Get("/index.html", page);
+    svr.Post("/api/register", [&](const httplib::Request& req, httplib::Response& res) {
+        auto first = req.body.find('|');
+        auto second = first == std::string::npos ? first : req.body.find('|', first + 1);
+        if (req.body.size() > 512 || second == std::string::npos || !valid_csv_text(req.body)) {
+            error(res, 400, "Invalid registration format"); return;
         }
-
-        std::string email = req.body.substr(0, sep);
-        std::string pass = req.body.substr(sep + 1);
-
-        if (pass.length() < 6) {
-            res.status = 401;
-            res.set_content(R"({"error":"Unauthorized"})", "application/json");
-            return;
-        }
-
-        std::string token = generate_session_token();
-        {
-            std::lock_guard<std::mutex> lock(auth_mutex);
-            active_sessions[token] = email;
-        }
-
-        res.set_content("{\"token\":\"" + token + "\",\"email\":\"" + escape_json(email) + "\"}", "application/json");
+        std::lock_guard<std::mutex> lock(serviceMutex);
+        auto result = users.registerUser(req.body.substr(0, first), req.body.substr(first+1, second-first-1), req.body.substr(second+1));
+        if (!result.success) { error(res, 400, result.message); return; }
+        res.status = 201;
+        res.set_content(R"({"success":true,"message":"Account created successfully"})", "application/json");
     });
-
-    // Protected CSV analysis endpoint.
-    svr.Post("/api/analyze", [](const httplib::Request& req, httplib::Response& res) {
-        std::string auth_header = req.get_header_value("Authorization");
-        std::string token = (auth_header.rfind("Bearer ", 0) == 0) ? auth_header.substr(7) : "";
-
-        bool valid = false;
+    svr.Post("/api/login", [&](const httplib::Request& req, httplib::Response& res) {
+        auto sep = req.body.find('|');
+        if (req.body.size() > 512 || sep == std::string::npos || !valid_csv_text(req.body)) {
+            error(res, 400, "Invalid credentials format"); return;
+        }
+        std::lock_guard<std::mutex> lock(serviceMutex);
+        auto result = sessions.login(req.body.substr(0, sep), req.body.substr(sep+1));
+        if (!result.success) { error(res, 401, "Invalid email or password"); return; }
+        res.set_content("{\"token\":\"" + escape_json(result.token) + "\",\"email\":\"" + escape_json(result.email) + "\"}", "application/json");
+    });
+    svr.Post("/api/logout", [&](const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(serviceMutex);
+        auto token = bearer(req);
+        if (!sessions.validateSession(token)) { error(res, 401, "Unauthorized"); return; }
+        if (!sessions.logout(token)) { error(res, 500, "Logout failed"); return; }
+        res.set_content(R"({"success":true,"message":"Logged out"})", "application/json");
+    });
+    svr.Get("/api/me", [&](const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(serviceMutex);
+        if (!sessions.validateSession(bearer(req))) { error(res, 401, "Unauthorized"); return; }
+        res.set_content(R"({"authenticated":true})", "application/json");
+    });
+    svr.Post("/api/analyze", [&](const httplib::Request& req, httplib::Response& res) {
         {
-            std::lock_guard<std::mutex> lock(auth_mutex);
-            valid = !token.empty() && active_sessions.count(token) > 0;
+            std::lock_guard<std::mutex> lock(serviceMutex);
+            if (!sessions.validateSession(bearer(req))) { error(res, 401, "Unauthorized: Valid session token required"); return; }
         }
-
-        if (!valid) {
-            res.status = 401;
-            res.set_content(R"({"error":"Unauthorized: Valid session token required"})", "application/json");
-            return;
-        }
-
         auto result = analyze_csv_to_json(req.body);
         if (result.rfind(R"({"error":)", 0) == 0) res.status = 400;
         res.set_content(result, "application/json");
     });
-
-    // Unauthenticated sample dataset endpoint.
     svr.Get("/api/sample", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(analyze_csv_to_json(generate_sample_csv(1000)), "application/json");
     });
-
-    int port = 8080;
-    if (const char* env_p = std::getenv("PORT")) {
-        port = std::stoi(env_p);
-    }
-
-    std::cout << "Hardened PulseML C++ Engine running on port " << port << "\n";
-    svr.listen("0.0.0.0", port);
-    return 0;
+    std::cout << "PulseML secure authentication development server on http://localhost:8080\n";
+    return svr.listen("127.0.0.1", 8080) ? 0 : 1;
 }
