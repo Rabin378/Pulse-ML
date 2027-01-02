@@ -7,6 +7,10 @@
 #include "auth/security.hpp"
 #include "auth/user.hpp"
 #include "auth/session.hpp"
+#include "analytics/statistics.hpp"
+#include <limits>
+#include <locale>
+#include <utility>
 #include <fstream>
 #include <filesystem>
 #include <algorithm>
@@ -35,14 +39,15 @@ void set_security_headers(httplib::Response& res) {
 
 struct ColumnStats {
     std::string name;
-    size_t count = 0;
-    double mean = 0.0;
-    double std_dev = 0.0;
-    double min_val = 0.0;
-    double median = 0.0;
-    double max_val = 0.0;
+    Analytics::StatisticsResult result;
     std::vector<double> values;
 };
+
+// JSON does not support NaN or infinity.
+void write_number(std::ostream& out, double value) {
+    if (std::isfinite(value)) out << value;
+    else out << "null";
+}
 
 // Escape strings safely for JSON
 std::string escape_json(const std::string& s) {
@@ -154,6 +159,7 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
     }
     size_t num_cols = headers.size();
     std::vector<std::vector<double>> numeric_cols(num_cols);
+    std::vector<size_t> missing(num_cols, 0), invalid(num_cols, 0);
     std::vector<std::vector<std::string>> preview_rows;
     size_t total_rows = 0;
     while (pos < csv_text.size()) {
@@ -165,11 +171,16 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
             return R"({"error":"Inconsistent CSV column count"})";
         for (size_t i = 0; i < num_cols; ++i) {
             auto cell = trim_cell(row[i]);
+            if (cell.empty()) { ++missing[i]; continue; }
             try {
                 size_t used = 0;
                 double val = std::stod(cell, &used);
-                if (used == cell.size() && std::isfinite(val)) numeric_cols[i].push_back(val);
+                if (used == cell.size() && std::isfinite(val)) {
+                    numeric_cols[i].push_back(val);
+                    continue;
+                }
             } catch (const std::invalid_argument&) {} catch (const std::out_of_range&) {}
+            ++invalid[i];
         }
         if (preview_rows.size() < 8) preview_rows.push_back(row);
         ++total_rows;
@@ -184,32 +195,21 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
 
         ColumnStats st;
         st.name = headers[i];
-        st.count = vals.size();
-        st.values = vals;
-
-        double sum = std::accumulate(vals.begin(), vals.end(), 0.0);
-        st.mean = sum / st.count;
-
-        double sq_sum = 0.0;
-        for (double v : vals) sq_sum += (v - st.mean) * (v - st.mean);
-        st.std_dev = std::sqrt(sq_sum / st.count);
-
-        std::vector<double> sorted = vals;
-        std::sort(sorted.begin(), sorted.end());
-        st.min_val = sorted.front();
-        st.max_val = sorted.back();
-        st.median = (st.count % 2 == 0)
-            ? (sorted[st.count / 2 - 1] + sorted[st.count / 2]) / 2.0
-            : sorted[st.count / 2];
-
-        if (!std::isfinite(st.mean) || !std::isfinite(st.std_dev) || !std::isfinite(st.median))
+        try {
+            st.result = Analytics::Statistics::calculate(vals);
+        } catch (const std::overflow_error&) {
             return R"({"error":"Numeric range too large for statistics"})";
-        stats_list.push_back(st);
+        }
+        st.result.missing = missing[i];
+        st.result.invalid = invalid[i];
+        st.values = std::move(vals);
+        stats_list.push_back(std::move(st));
     }
 
     // Build JSON response
     std::ostringstream json;
-    json << std::fixed << std::setprecision(4);
+    json.imbue(std::locale::classic());
+    json << std::setprecision(std::numeric_limits<double>::max_digits10);
     json << "{\"total_rows\":" << total_rows << ",\"headers\":[";
     for (size_t i = 0; i < headers.size(); ++i) {
         json << "\"" << escape_json(headers[i]) << "\"" << (i + 1 < headers.size() ? "," : "");
@@ -217,14 +217,25 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
     json << "],\"stats\":[";
     for (size_t i = 0; i < stats_list.size(); ++i) {
         const auto& s = stats_list[i];
-        json << "{\"name\":\"" << escape_json(s.name) << "\","
-             << "\"count\":" << s.count << ","
-             << "\"mean\":" << s.mean << ","
-             << "\"std\":" << s.std_dev << ","
-             << "\"min\":" << s.min_val << ","
-             << "\"median\":" << s.median << ","
-             << "\"max\":" << s.max_val << ","
-             << "\"sample\":[";
+        const auto& r = s.result;
+        json << "{\"name\":\"" << escape_json(s.name) << "\"," 
+             << "\"count\":" << r.count
+             << ",\"missing\":" << r.missing
+             << ",\"invalid\":" << r.invalid;
+        json << ",\"mean\":"; write_number(json, r.mean);
+        json << ",\"std\":"; write_number(json, r.stddev);
+        json << ",\"min\":"; write_number(json, r.min);
+        json << ",\"median\":"; write_number(json, r.median);
+        json << ",\"max\":"; write_number(json, r.max);
+        json << ",\"range\":"; write_number(json, r.range);
+        json << ",\"variance\":"; write_number(json, r.variance);
+        json << ",\"q1\":"; write_number(json, r.q1);
+        json << ",\"q3\":"; write_number(json, r.q3);
+        json << ",\"iqr\":"; write_number(json, r.iqr);
+        json << ",\"p95\":"; write_number(json, r.p95);
+        json << ",\"skewness\":"; write_number(json, r.skewness);
+        json << ",\"kurtosis\":"; write_number(json, r.kurtosis);
+        json << ",\"sample\":[";
         size_t limit = std::min<size_t>(100, s.values.size());
         for (size_t j = 0; j < limit; ++j) {
             json << s.values[j] << (j + 1 < limit ? "," : "");
