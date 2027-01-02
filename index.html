@@ -1872,13 +1872,52 @@ button:disabled {
             <h3 class="text-base font-extrabold uppercase tracking-wide text-white">Telemetry Visualizer</h3>
             <p class="text-xs font-mono text-neutral-400">Charts use up to the first 100 valid values. Statistics use all valid values.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <select id="chartTypeSelect" onchange="renderChart()" class="bg-black border border-neutral-700 text-white px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#76B900]">
-              <option value="line">LINE SERIES</option>
-              <option value="bar">BAR SERIES</option>
-              <option value="histogram">HISTOGRAM (10 BINS)</option>
-            </select>
-            <select id="colSelect" onchange="renderChart()" class="bg-black border border-neutral-700 text-[#8CE000] px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#76B900]"></select>
+          <!-- Advanced Visualization Controls -->
+<div class="flex flex-wrap items-center gap-2 w-full min-w-0">
+
+  <!-- Chart Type -->
+  <select
+    id="chartTypeSelect"
+    aria-label="Chart type"
+    onchange="renderChart()"
+    class="flex-1 min-w-0 bg-black border border-neutral-700
+           text-white px-3 py-2 text-xs font-mono
+           focus:outline-none focus:border-[#76B900]">
+
+    <option value="line">LINE SERIES</option>
+    <option value="bar">BAR SERIES</option>
+    <option value="scatter">SCATTER PLOT</option>
+    <option value="histogram">HISTOGRAM</option>
+
+  </select>
+
+  <!-- Numeric Feature -->
+  <select
+    id="colSelect"
+    aria-label="Numeric feature"
+    onchange="renderChart()"
+    class="flex-1 min-w-0 bg-black border border-neutral-700
+           text-[#8CE000] px-3 py-2 text-xs font-mono
+           focus:outline-none focus:border-[#76B900]">
+  </select>
+
+  <!-- Histogram Settings -->
+  <select
+    id="histBins"
+    aria-label="Histogram bin count"
+    onchange="renderChart()"
+    class="hidden bg-black border border-neutral-700
+           text-[#FBBF24] px-3 py-2 text-xs font-mono
+           focus:outline-none focus:border-[#76B900]">
+
+    <option value="5">5 BINS</option>
+    <option value="10" selected>10 BINS</option>
+    <option value="20">20 BINS</option>
+    <option value="30">30 BINS</option>
+
+  </select>
+
+</div>
           </div>
         </div>
         <div class="relative h-72">
@@ -5801,74 +5840,483 @@ function initializeWorkspaceNavigation() {
       el('distribution').hidden = true;
       for (const id of ['boxName','boxNote','boxTrack','summaryGrid']) el(id).replaceChildren();
     }
+// ============================================
+// PULSEML ADVANCED HISTOGRAM ENGINE
+// ============================================
 
-    function renderChart() {
-      if (!currentData || !currentData.stats.length) {
-        clearDistribution();
-        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-        for (const id of ['diagBadge', 'diagSkew', 'diagRange', 'diagCV']) document.getElementById(id).innerText = '—';
-        return;
-      }
-      const idx = document.getElementById('colSelect').value;
-      const chartType = document.getElementById('chartTypeSelect').value;
-      const col = currentData.stats[idx];
+function buildHistogram(sample, requestedBins = 10) {
 
-      document.getElementById('diagBadge').innerText = col.name.toUpperCase();
-      showDistribution(col);
-      Array.from(el('statsBody').rows).forEach((row, i) => {
-        row.setAttribute('aria-selected', String(i === Number(idx)));
-      });
-      el('diagSkew').textContent = displayMetric('skewness', col.skewness);
-      el('diagRange').textContent = displayMetric('range', col.range);
-      el('diagCV').textContent = col.mean === 0 ? '—' : displayMetric('cv', 100 * col.std / Math.abs(col.mean)) + '%';
-      if (typeof Chart === 'undefined') return;
+    const values = sample.filter(Number.isFinite);
 
-      let labels = [], values = [], renderType = chartType;
-      if (chartType === 'histogram') {
-        renderType = 'bar';
-        const bins = 10, min = Math.min(...col.sample), max = Math.max(...col.sample);
-        const step = (max - min) / bins || 1;
-        const counts = new Array(bins).fill(0);
-        col.sample.forEach(v => {
-          let b = Math.floor((v - min) / step);
-          if (b >= bins) b = bins - 1;
-          counts[b]++;
-        });
-        labels = counts.map((_, i) => `${(min + i * step).toFixed(0)}–${(min + (i + 1) * step).toFixed(0)}`);
-        values = counts;
-      } else {
-        labels = col.sample.map((_, i) => `#${i + 1}`);
-        values = col.sample;
-      }
-
-      const ctx = document.getElementById('mainChart').getContext('2d');
-      if (chartInstance) chartInstance.destroy();
-      chartInstance = new Chart(ctx, {
-        type: renderType,
-        data: {
-          labels,
-          datasets: [{
-            label: chartType === 'histogram' ? `${col.name.toUpperCase()} (FREQUENCY)` : col.name.toUpperCase(),
-            data: values,
-            borderColor: '#76B900',
-            backgroundColor: renderType === 'bar' ? 'rgba(118, 185, 0, 0.7)' : 'rgba(118, 185, 0, 0.15)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.25,
-            pointRadius: renderType === 'line' ? 2 : 0
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#ffffff', font: { family: 'JetBrains Mono', size: 11 } } } },
-          scales: {
-            x: { ticks: { color: '#737373', maxTicksLimit: 10 }, grid: { color: '#1F1F1F' } },
-            y: { ticks: { color: '#737373' }, grid: { color: '#1F1F1F' } }
-          }
-        }
-      });
+    if (!values.length) {
+        return {
+            labels: [],
+            counts: []
+        };
     }
+
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+
+    const bins = [5, 10, 20, 30].includes(requestedBins)
+        ? requestedBins
+        : 10;
+
+    // Handle constant datasets
+    if (min === max) {
+        return {
+            labels: [String(min)],
+            counts: [values.length]
+        };
+    }
+
+    const counts = new Array(bins).fill(0);
+
+    const edges = Array.from(
+        { length: bins + 1 },
+        (_, i) => {
+            if (i === 0) return min;
+            if (i === bins) return max;
+
+            const ratio = i / bins;
+
+            return min * (1 - ratio) + max * ratio;
+        }
+    );
+
+    // Assign each observation to exactly one bin
+    for (const value of values) {
+
+        let index = 0;
+
+        while (
+            index < bins - 1 &&
+            value >= edges[index + 1]
+        ) {
+            index++;
+        }
+
+        counts[index]++;
+    }
+
+    // Preserve meaningful decimal precision
+    function formatBoundary(value) {
+        return Number(value.toPrecision(8)).toString();
+    }
+
+    const formatted = edges.map(formatBoundary);
+
+    // Use full precision if rounding merges boundaries
+    const boundaries =
+        new Set(formatted).size === formatted.length
+            ? formatted
+            : edges.map(String);
+
+    const labels = counts.map((_, i) => {
+
+        const left = boundaries[i];
+        const right = boundaries[i + 1];
+
+        return i === bins - 1
+            ? `[${left}, ${right}]`
+            : `[${left}, ${right})`;
+    });
+
+    return {
+        labels,
+        counts
+    };
+}
+// ============================================
+// PULSEML ADVANCED VISUALIZATION ENGINE
+// ============================================
+
+function renderChart() {
+
+    const chartType = el('chartTypeSelect').value;
+
+    const histogram = chartType === 'histogram';
+    const scatter = chartType === 'scatter';
+    const line = chartType === 'line';
+
+    // Display histogram settings when needed
+    el('histBins').classList.toggle(
+        'hidden',
+        !histogram
+    );
+
+    // Release previous chart resources
+    if (chartInstance) {
+        chartInstance.destroy();
+        chartInstance = null;
+    }
+
+    // Empty workspace handling
+    if (
+        !currentData ||
+        !Array.isArray(currentData.stats) ||
+        !currentData.stats.length
+    ) {
+
+        clearDistribution();
+
+        for (const id of [
+            'diagBadge',
+            'diagSkew',
+            'diagRange',
+            'diagCV'
+        ]) {
+            el(id).textContent = '—';
+        }
+
+        return;
+    }
+
+    const idx = Number(el('colSelect').value);
+
+    const col = currentData.stats[idx];
+
+    if (!col) return;
+
+    // ========================================
+    // FEATURE DIAGNOSTICS
+    // ========================================
+
+    el('diagBadge').textContent =
+        col.name.toUpperCase();
+
+    showDistribution(col);
+
+    Array.from(el('statsBody').rows)
+        .forEach((row, i) => {
+
+            row.setAttribute(
+                'aria-selected',
+                String(i === idx)
+            );
+
+        });
+
+    el('diagSkew').textContent =
+        displayMetric('skewness', col.skewness);
+
+    el('diagRange').textContent =
+        displayMetric('range', col.range);
+
+    const cv =
+        Number.isFinite(col.mean) &&
+        Number.isFinite(col.std) &&
+        col.mean !== 0
+            ? 100 * col.std / Math.abs(col.mean)
+            : null;
+
+    el('diagCV').textContent =
+        Number.isFinite(cv)
+            ? displayMetric('cv', cv) + '%'
+            : '—';
+
+    // ========================================
+    // CHART VALIDATION
+    // ========================================
+
+    if (typeof Chart === 'undefined') {
+        showToast('Chart library is unavailable.');
+        return;
+    }
+
+    if (
+        !Array.isArray(col.sample) ||
+        !col.sample.length
+    ) {
+        showToast('No numeric observations available.');
+        return;
+    }
+
+    const sample = col.sample;
+
+    const rows = col.sample_rows;
+
+    const validRows =
+        Array.isArray(rows) &&
+        rows.length === sample.length &&
+        rows.every((row, i) =>
+            Number.isSafeInteger(row) &&
+            row >= 1 &&
+            row <= currentData.total_rows &&
+            (i === 0 || row > rows[i - 1])
+        );
+
+    if (!sample.every(Number.isFinite)) {
+        showToast('Invalid chart observations.');
+        return;
+    }
+
+    if (!histogram && !validRows) {
+        showToast('Dataset row positions are unavailable.');
+        return;
+    }
+
+    // ========================================
+    // PREPARE VISUALIZATION DATA
+    // ========================================
+
+    let labels = [];
+    let values = [];
+
+    const renderType = histogram
+        ? 'bar'
+        : chartType;
+
+    if (histogram) {
+
+        const bins = Number(
+            el('histBins').value
+        );
+
+        const result = buildHistogram(
+            sample,
+            bins
+        );
+
+        labels = result.labels;
+        values = result.counts;
+
+    } else {
+
+        values = sample.map((value, i) => ({
+            x: rows[i],
+            y: value
+        }));
+
+    }
+
+    // ========================================
+    // CHART APPEARANCE
+    // ========================================
+
+    const green = '#8CE000';
+    const gridColor = '#252525';
+    const tickColor = '#A3A3A3';
+
+    const ctx = el('mainChart').getContext('2d');
+
+    chartInstance = new Chart(ctx, {
+
+        type: renderType,
+
+        data: {
+
+            ...(histogram ? { labels } : {}),
+
+            datasets: [{
+
+                label: histogram
+                    ? `${col.name.toUpperCase()} (FREQUENCY)`
+                    : col.name.toUpperCase(),
+
+                data: values,
+
+                borderColor: '#76B900',
+
+                backgroundColor: scatter
+                    ? '#8CE000'
+                    : renderType === 'bar'
+                        ? 'rgba(118,185,0,0.75)'
+                        : 'rgba(118,185,0,0.13)',
+
+                borderWidth: scatter ? 1.5 : 2,
+
+                pointBackgroundColor: green,
+
+                pointBorderColor: '#B6FF43',
+
+                pointRadius: scatter
+                    ? 4
+                    : line ? 2.5 : 0,
+
+                pointHoverRadius: 7,
+
+                pointHitRadius: 8,
+
+                fill: line,
+
+                showLine: line,
+
+                tension: 0,
+
+                // Break lines across missing rows
+                spanGaps: line ? 1 : false,
+
+                barPercentage: histogram ? 1 : 0.8,
+
+                categoryPercentage: histogram ? 1 : 0.9
+
+            }]
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            animation: {
+                duration: 350
+            },
+
+            interaction: {
+                mode: 'nearest',
+                intersect: false
+            },
+
+            plugins: {
+
+                legend: {
+
+                    display: true,
+
+                    labels: {
+
+                        color: '#FFFFFF',
+
+                        font: {
+                            family: 'JetBrains Mono',
+                            size: 11
+                        },
+
+                        padding: 16
+
+                    }
+                },
+
+                tooltip: {
+
+                    backgroundColor: '#111111',
+
+                    titleColor: '#8CE000',
+
+                    bodyColor: '#FFFFFF',
+
+                    borderColor: '#76B900',
+
+                    borderWidth: 1,
+
+                    padding: 12,
+
+                    displayColors: false,
+
+                    callbacks: {
+
+                        title(items) {
+
+                            if (!items.length) return '';
+
+                            const item = items[0];
+
+                            if (histogram) {
+                                return labels[item.dataIndex];
+                            }
+
+                            return `Dataset Row ${item.parsed.x}`;
+                        },
+
+                        label(context) {
+
+                            const value = context.parsed.y;
+
+                            if (histogram) {
+                                return `Frequency: ${value}`;
+                            }
+
+                            return `${col.name}: ${value}`;
+                        }
+
+                    }
+                }
+            },
+
+            scales: {
+
+                x: {
+
+                    type: histogram
+                        ? 'category'
+                        : 'linear',
+
+                    offset: renderType === 'bar',
+
+                    title: {
+
+                        display: true,
+
+                        text: histogram
+                            ? 'Value Intervals'
+                            : 'Dataset Row',
+
+                        color: tickColor,
+
+                        font: {
+                            size: 11
+                        }
+                    },
+
+                    ticks: {
+
+                        color: tickColor,
+
+                        maxTicksLimit:
+                            window.innerWidth < 640 ? 5 : 10,
+
+                        maxRotation: histogram ? 45 : 0,
+
+                        ...(!histogram
+                            ? { precision: 0 }
+                            : {})
+
+                    },
+
+                    grid: {
+                        color: gridColor
+                    }
+                },
+
+                y: {
+
+                    beginAtZero: renderType === 'bar',
+
+                    title: {
+
+                        display: true,
+
+                        text: histogram
+                            ? 'Frequency'
+                            : col.name,
+
+                        color: tickColor,
+
+                        font: {
+                            size: 11
+                        }
+                    },
+
+                    ticks: {
+
+                        color: tickColor,
+
+                        ...(histogram
+                            ? { precision: 0 }
+                            : {})
+
+                    },
+
+                    grid: {
+                        color: gridColor
+                    }
+                }
+            }
+        }
+    });
+}
 
     function exportReport() {
       if (!currentData) return;
