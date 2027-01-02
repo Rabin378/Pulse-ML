@@ -4,6 +4,9 @@
 
 #include "httplib.h"
 #include <algorithm>
+#include <stdexcept>
+#include <cstdlib>
+#include <cstdint>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -53,14 +56,71 @@ struct ColumnStats {
 // Escape strings safely for JSON
 std::string escape_json(const std::string& s) {
     std::ostringstream o;
-    for (char c : s) {
+    for (unsigned char c : s) {
         if (c == '"') o << "\\\"";
         else if (c == '\\') o << "\\\\";
-        else if (c == '\n') o << "\\n";
-        else if (c == '\r') continue;
-        else o << c;
+        else if (c < 0x20) o << "\\u00" << std::hex << std::setw(2)
+                             << std::setfill('0') << static_cast<int>(c);
+        else o << static_cast<char>(c);
     }
     return o.str();
+}
+
+// Validate UTF-8 and reject binary/control bytes (except CSV whitespace).
+bool valid_csv_text(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = s[i++];
+        if (c < 128) {
+            if ((c < 32 && c != '\n' && c != '\r' && c != '\t') || c == 127) return false;
+            continue;
+        }
+        unsigned int cp; size_t n; unsigned int minimum;
+        if (c >= 0xC2 && c <= 0xDF) { cp = c & 31; n = 1; minimum = 0x80; }
+        else if (c >= 0xE0 && c <= 0xEF) { cp = c & 15; n = 2; minimum = 0x800; }
+        else if (c >= 0xF0 && c <= 0xF4) { cp = c & 7; n = 3; minimum = 0x10000; }
+        else return false;
+        if (n > s.size() - i) return false;
+        while (n--) {
+            unsigned char d = s[i++];
+            if ((d & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (d & 63);
+        }
+        if (cp < minimum || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+    }
+    return true;
+}
+
+// Read one CSV record, including quoted commas, escaped quotes and newlines.
+bool read_csv_record(const std::string& s, size_t& i, std::vector<std::string>& row) {
+    row.clear();
+    std::string cell;
+    bool quoted = false, closed = false;
+    while (i < s.size()) {
+        char c = s[i++];
+        if (quoted) {
+            if (c == '"') {
+                if (i < s.size() && s[i] == '"') { cell += '"'; ++i; }
+                else { quoted = false; closed = true; }
+            } else cell += c;
+        } else if (c == ',' || c == '\n' || c == '\r') {
+            row.push_back(cell); cell.clear(); closed = false;
+            if (c != ',') {
+                if (c == '\r' && i < s.size() && s[i] == '\n') ++i;
+                return true;
+            }
+        } else if (c == '"' && cell.empty() && !closed) quoted = true;
+        else if (c == '"' || closed) return false;
+        else cell += c;
+    }
+    if (quoted) return false;
+    row.push_back(cell);
+    return true;
+}
+
+std::string trim_cell(const std::string& s) {
+    auto first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    return s.substr(first, s.find_last_not_of(" \t\r\n") - first + 1);
 }
 
 // Built-in Synthetic E-Commerce Dataset Generator (Solves having no SQL data)
@@ -91,54 +151,39 @@ std::string generate_sample_csv(int rows = 500) {
 
 // Pandas-style .describe() engine + JSON serializer
 std::string analyze_csv_to_json(const std::string& csv_text) {
-    std::istringstream stream(csv_text);
-    std::string line;
-
-    if (!std::getline(stream, line)) {
-        return R"({"error":"Empty CSV data"})";
-    }
-
-    // Parse headers
+    if (csv_text.compare(0, 8, "bplist00") == 0 || !valid_csv_text(csv_text))
+        return R"({"error":"Invalid CSV: upload a plain-text UTF-8 CSV file"})";
+    size_t pos = csv_text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
     std::vector<std::string> headers;
-    std::stringstream header_ss(line);
-    std::string col;
-    while (std::getline(header_ss, col, ',')) {
-        col.erase(std::remove(col.begin(), col.end(), '\r'), col.end());
-        headers.push_back(col);
+    if (pos == csv_text.size() || !read_csv_record(csv_text, pos, headers))
+        return R"({"error":"Empty CSV or invalid header"})";
+    for (auto& h : headers) {
+        h = trim_cell(h);
+        if (h.empty()) return R"({"error":"Empty column name"})";
     }
-
     size_t num_cols = headers.size();
     std::vector<std::vector<double>> numeric_cols(num_cols);
     std::vector<std::vector<std::string>> preview_rows;
     size_t total_rows = 0;
-
-    // Parse rows
-    while (std::getline(stream, line)) {
-        if (line.empty()) continue;
-        std::stringstream row_ss(line);
-        std::string cell;
-        std::vector<std::string> row_cells;
-        size_t col_idx = 0;
-
-        while (std::getline(row_ss, cell, ',') && col_idx < num_cols) {
-            cell.erase(std::remove(cell.begin(), cell.end(), '\r'), cell.end());
-            row_cells.push_back(cell);
+    while (pos < csv_text.size()) {
+        std::vector<std::string> row;
+        if (!read_csv_record(csv_text, pos, row))
+            return R"({"error":"Invalid CSV quoting"})";
+        if (row.size() == 1 && trim_cell(row[0]).empty() && num_cols != 1) continue;
+        if (row.size() != num_cols)
+            return R"({"error":"Inconsistent CSV column count"})";
+        for (size_t i = 0; i < num_cols; ++i) {
+            auto cell = trim_cell(row[i]);
             try {
-                size_t pos = 0;
-                double val = std::stod(cell, &pos);
-                if (pos == cell.size()) {
-                    numeric_cols[col_idx].push_back(val);
-                }
-            } catch (...) {
-                // Non-numeric cell skipped for numeric stats
-            }
-            col_idx++;
+                size_t used = 0;
+                double val = std::stod(cell, &used);
+                if (used == cell.size() && std::isfinite(val)) numeric_cols[i].push_back(val);
+            } catch (const std::invalid_argument&) {} catch (const std::out_of_range&) {}
         }
-        if (preview_rows.size() < 8) {
-            preview_rows.push_back(row_cells);
-        }
-        total_rows++;
+        if (preview_rows.size() < 8) preview_rows.push_back(row);
+        ++total_rows;
     }
+    if (!total_rows) return R"({"error":"CSV contains no data rows"})";
 
     // Compute statistics
     std::vector<ColumnStats> stats_list;
@@ -166,6 +211,8 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
             ? (sorted[st.count / 2 - 1] + sorted[st.count / 2]) / 2.0
             : sorted[st.count / 2];
 
+        if (!std::isfinite(st.mean) || !std::isfinite(st.std_dev) || !std::isfinite(st.median))
+            return R"({"error":"Numeric range too large for statistics"})";
         stats_list.push_back(st);
     }
 
@@ -274,7 +321,9 @@ int main() {
             return;
         }
 
-        res.set_content(analyze_csv_to_json(req.body), "application/json");
+        auto result = analyze_csv_to_json(req.body);
+        if (result.rfind(R"({"error":)", 0) == 0) res.status = 400;
+        res.set_content(result, "application/json");
     });
 
     // Unauthenticated sample dataset endpoint.
