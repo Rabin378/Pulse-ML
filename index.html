@@ -706,6 +706,263 @@
 </section>
 
 <!-- ============================================
+     BEFORE AND AFTER DATA COMPARISON
+============================================= -->
+
+<section id="comparisonDashboard"
+         class="hidden nv-card p-5 sm:p-6">
+
+  <!-- Header -->
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-[#262626]">
+
+    <div>
+
+      <div class="text-[10px] font-mono tracking-[0.2em] text-[#8CE000] uppercase mb-1">
+        Transformation Analytics
+      </div>
+
+      <h3 class="text-lg font-extrabold uppercase text-white">
+        Before &amp; After Comparison
+      </h3>
+
+      <p class="text-xs text-neutral-400 mt-1">
+        Measure changes between your original and processed datasets.
+      </p>
+
+    </div>
+
+    <span id="comparisonStatus"
+          class="text-[11px] font-mono text-[#8CE000] border border-[#76B900] px-3 py-1.5">
+
+      DATASET UPDATED
+
+    </span>
+
+  </div>
+
+  <!-- Summary Cards -->
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+
+    <!-- Operations -->
+
+    <div class="bg-black border border-[#262626] p-4">
+
+      <div class="text-[11px] font-mono uppercase text-neutral-400">
+        Operations Applied
+      </div>
+
+      <div id="comparisonOperations"
+           class="text-3xl font-black font-mono text-white mt-2">
+        0
+      </div>
+
+      <div class="text-[11px] text-neutral-400 mt-2">
+        Successful transformations
+      </div>
+
+    </div>
+
+    <!-- Retention -->
+
+    <div class="bg-black border border-[#262626] p-4">
+
+      <div class="text-[11px] font-mono uppercase text-neutral-400">
+        Rows Retained
+      </div>
+
+      <div id="comparisonRetention"
+           class="text-3xl font-black font-mono text-[#8CE000] mt-2">
+        —
+      </div>
+
+      <div class="h-1.5 bg-neutral-800 mt-3">
+
+        <div id="retentionBar"
+             class="h-full bg-[#76B900] transition-all duration-500"
+             style="width: 0%">
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Rows Removed -->
+
+    <div class="bg-black border border-[#262626] p-4">
+
+      <div class="text-[11px] font-mono uppercase text-neutral-400">
+        Rows Removed
+      </div>
+
+      <div id="comparisonRemoved"
+           class="text-3xl font-black font-mono text-amber-400 mt-2">
+        0
+      </div>
+
+      <div class="text-[11px] text-neutral-400 mt-2">
+        Compared with original
+      </div>
+
+    </div>
+
+    <!-- Missing Reduction -->
+
+    <div class="bg-black border border-[#262626] p-4">
+
+      <div class="text-[11px] font-mono uppercase text-neutral-400">
+        Missing Cells Reduced
+      </div>
+
+      <div id="comparisonMissing"
+           class="text-3xl font-black font-mono text-[#8CE000] mt-2">
+        0
+      </div>
+
+      <div class="text-[11px] text-neutral-400 mt-2">
+        Including removed records
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Comparison Table -->
+
+  <div class="overflow-x-auto">
+
+    <table class="w-full text-left text-sm">
+
+      <thead class="bg-black">
+
+        <tr class="text-xs text-neutral-400 uppercase font-mono">
+
+          <th class="py-4 px-4">
+            Metric
+          </th>
+
+          <th class="py-4 px-4">
+            Original
+          </th>
+
+          <th class="py-4 px-4">
+            Cleaned
+          </th>
+
+          <th class="py-4 px-4">
+            Change
+          </th>
+
+        </tr>
+
+      </thead>
+
+      <tbody id="comparisonTableBody">
+      </tbody>
+
+    </table>
+
+  </div>
+
+  <!-- Visual Comparison -->
+
+  <div class="mt-6 pt-5 border-t border-[#262626]">
+
+    <h4 class="text-sm font-extrabold uppercase text-white mb-5">
+      Data Completeness
+    </h4>
+
+    <!-- Original Progress -->
+
+    <div class="mb-5">
+
+      <div class="flex justify-between text-xs font-mono mb-2">
+
+        <span class="text-neutral-400">
+          ORIGINAL DATASET
+        </span>
+
+        <span id="originalCompletenessText"
+              class="text-neutral-300">
+          —
+        </span>
+
+      </div>
+
+      <div class="h-3 bg-black border border-[#262626] overflow-hidden">
+
+        <div id="originalCompletenessBar"
+             class="h-full bg-neutral-500 transition-all duration-700"
+             style="width: 0%">
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Cleaned Progress -->
+
+    <div>
+
+      <div class="flex justify-between text-xs font-mono mb-2">
+
+        <span class="text-[#8CE000]">
+          CLEANED DATASET
+        </span>
+
+        <span id="cleanedCompletenessText"
+              class="text-[#8CE000]">
+          —
+        </span>
+
+      </div>
+
+      <div class="h-3 bg-black border border-[#262626] overflow-hidden">
+
+        <div id="cleanedCompletenessBar"
+             class="h-full bg-[#76B900] transition-all duration-700"
+             style="width: 0%">
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Transformation History -->
+
+  <div class="mt-6 pt-5 border-t border-[#262626]">
+
+    <div class="flex flex-wrap justify-between gap-3 mb-4">
+
+      <h4 class="text-sm font-extrabold uppercase text-white">
+        Transformation History
+      </h4>
+
+      <span class="text-[11px] font-mono text-neutral-400">
+        CURRENT DATASET
+      </span>
+
+    </div>
+
+    <div id="transformationHistory"
+         class="space-y-2 max-h-60 overflow-y-auto">
+    </div>
+
+  </div>
+
+  <p class="text-[11px] text-neutral-400 mt-5">
+
+    Percentage changes are expressed in percentage points (pp).
+    Removing rows can affect completeness and distinctness.
+
+  </p>
+
+</section>
+
+<!-- ============================================
      STATISTICAL OUTLIER DETECTION
 ============================================= -->
 
@@ -1511,18 +1768,29 @@ async function processCSVFile(file) {
         // 6. Update data only after success
 if (run !== generation) return;
 
-// Initialize cleaning workspace
 cleaningState = {
+
+    // Dataset information
     fileName: file.name,
 
-    // Preserve the original dataset
+    // Preserve original uploaded data
     originalCSV: text,
 
-    // Dataset currently being processed
+    // Current working dataset
     currentCSV: text,
 
+    // Current quality report
+    quality: null,
+
+    // Original quality report for comparison
+    originalQuality: null,
+
     // Previous dataset versions
-    undo: []
+    undo: [],
+
+    // Successful cleaning operations
+    operations: []
+
 };
 
 // Store statistical analysis
@@ -1894,6 +2162,13 @@ async function loadQualityDashboard() {
         // Save report for future cleaning operations
 
         cleaningState.quality = report;
+        // Preserve the initial quality report only once
+
+    if (cleaningState.originalQuality === null) {
+
+    cleaningState.originalQuality =
+        structuredClone(report);
+      }
 
       renderQualityDashboard(report);
 
@@ -1939,6 +2214,7 @@ let cleaningBusy = false;
 function resetCleaningControls() {
 
     resetOutlierDashboard();
+    resetComparisonDashboard();
 
     el('cleaningControls').classList.add('hidden');
 
@@ -2308,11 +2584,21 @@ async function applyCleaning() {
 
         // Update state only after both requests succeed
 
-        state.currentCSV = result.cleaned_csv;
+       // Record successful transformation
 
-        state.quality = result.quality;
+        recordTransformation(
+        state,
+       result,
+       column
+       );
 
-        currentData = updatedAnalysis;
+    // Update current working dataset
+
+     state.currentCSV = result.cleaned_csv;
+
+      state.quality = result.quality;
+
+     currentData = updatedAnalysis;
 
         const elapsed =
             (performance.now() - started).toFixed(1);
@@ -2334,6 +2620,7 @@ async function applyCleaning() {
         renderCleaningResult(result);
 
         // Update dataset information
+        renderComparisonDashboard();
 
         el('status').textContent =
             `CLEANED "${state.fileName}" — ` +
@@ -3064,7 +3351,431 @@ function renderOutlierTable(report) {
         tbody.appendChild(row);
     }
 }
+// ============================================
+// BEFORE AND AFTER COMPARISON ENGINE
+// ============================================
 
+
+// Clear comparison dashboard
+
+function resetComparisonDashboard() {
+
+    el('comparisonDashboard').classList.add('hidden');
+
+    el('comparisonTableBody').replaceChildren();
+
+    el('transformationHistory').replaceChildren();
+
+    el('comparisonOperations').textContent = '0';
+
+    el('comparisonRetention').textContent = '—';
+
+    el('comparisonRemoved').textContent = '0';
+
+    el('comparisonMissing').textContent = '0';
+
+    el('retentionBar').style.width = '0%';
+
+    el('originalCompletenessBar').style.width = '0%';
+
+    el('cleanedCompletenessBar').style.width = '0%';
+
+    el('originalCompletenessText').textContent = '—';
+
+    el('cleanedCompletenessText').textContent = '—';
+}
+
+
+// Format values for comparison
+
+function formatComparisonValue(value, percentage = false) {
+
+    if (!Number.isFinite(value)) {
+        return '—';
+    }
+
+    if (percentage) {
+        return value.toFixed(2) + '%';
+    }
+
+    return value.toLocaleString();
+}
+
+
+// Record successful data transformations
+
+function recordTransformation(state, result, column) {
+
+    // Ignore operations that made no changes
+
+    if (
+        result.removed_rows === 0 &&
+        result.filled_cells === 0
+    ) {
+        return;
+    }
+
+    const operationNames = {
+
+        drop_duplicates: 'Remove Duplicate Rows',
+
+        drop_missing: 'Remove Incomplete Rows',
+
+        mean: 'Mean Imputation',
+
+        median: 'Median Imputation',
+
+        mode: 'Mode Imputation'
+    };
+
+    let columnName = 'All Columns';
+
+    if (column !== '') {
+
+        const selected =
+            state.quality.columns.find(
+                item => item.index === Number(column)
+            );
+
+        if (selected) {
+            columnName = selected.name;
+        }
+    }
+
+    state.operations.push({
+
+        name: operationNames[result.action]
+            || result.action,
+
+        action: result.action,
+
+        column: columnName,
+
+        previousRows: result.original_rows,
+
+        remainingRows: result.remaining_rows,
+
+        removedRows: result.removed_rows,
+
+        filledCells: result.filled_cells,
+
+        timestamp: new Date().toLocaleTimeString()
+    });
+}
+
+
+// Render operation history
+
+function renderTransformationHistory() {
+
+    const container = el('transformationHistory');
+
+    container.replaceChildren();
+
+    if (!cleaningState?.operations?.length) {
+        return;
+    }
+
+    const operations = cleaningState.operations;
+
+    // Show newest operations first
+
+    for (let i = operations.length - 1; i >= 0; i--) {
+
+        const operation = operations[i];
+
+        const item = document.createElement('div');
+
+        item.className =
+            'bg-black border border-[#262626] p-4 ' +
+            'flex flex-wrap justify-between items-center gap-3';
+
+        const left = document.createElement('div');
+
+        const title = document.createElement('div');
+
+        title.className =
+            'text-sm font-semibold text-white';
+
+        title.textContent =
+            `${String(i + 1).padStart(2, '0')} — ${operation.name}`;
+
+        const details = document.createElement('div');
+
+        details.className =
+            'text-xs font-mono text-neutral-400 mt-1';
+
+        details.textContent =
+            `${operation.column} · ${operation.timestamp}`;
+
+        left.append(title, details);
+
+        const right = document.createElement('div');
+
+        right.className =
+            'text-xs font-mono text-[#8CE000]';
+
+        right.textContent =
+            `${operation.removedRows} rows removed · ` +
+            `${operation.filledCells} cells filled`;
+
+        item.append(left, right);
+
+        container.appendChild(item);
+    }
+}
+
+
+// Build comparison report
+
+function renderComparisonDashboard() {
+
+    const state = cleaningState;
+
+    if (
+        !state ||
+        !state.originalQuality ||
+        !state.quality ||
+        !state.operations.length
+    ) {
+
+        resetComparisonDashboard();
+
+        return;
+    }
+
+    const original = state.originalQuality;
+
+    const cleaned = state.quality;
+
+    el('comparisonDashboard').classList.remove('hidden');
+
+    // Calculate summary metrics
+
+    const removedRows =
+        original.total_rows - cleaned.total_rows;
+
+    const missingReduction =
+        original.missing_cells - cleaned.missing_cells;
+
+    const retention =
+        original.total_rows > 0
+            ? cleaned.total_rows / original.total_rows * 100
+            : null;
+
+    // Update summary cards
+
+    el('comparisonOperations').textContent =
+        state.operations.length.toLocaleString();
+
+    el('comparisonRetention').textContent =
+        formatComparisonValue(retention, true);
+
+    el('comparisonRemoved').textContent =
+        removedRows.toLocaleString();
+
+    el('comparisonMissing').textContent =
+        missingReduction.toLocaleString();
+
+    updateQualityBar(
+        'retentionBar',
+        retention
+    );
+
+    // Define comparison metrics
+
+    const metrics = [
+
+        {
+            name: 'Total Rows',
+            key: 'total_rows',
+            percentage: false,
+            preference: 'neutral'
+        },
+
+        {
+            name: 'Total Columns',
+            key: 'total_columns',
+            percentage: false,
+            preference: 'neutral'
+        },
+
+        {
+            name: 'Missing Cells',
+            key: 'missing_cells',
+            percentage: false,
+            preference: 'lower'
+        },
+
+        {
+            name: 'Affected Rows',
+            key: 'affected_rows',
+            percentage: false,
+            preference: 'lower'
+        },
+
+        {
+            name: 'Duplicate Rows',
+            key: 'duplicate_rows',
+            percentage: false,
+            preference: 'lower'
+        },
+
+        {
+            name: 'Data Completeness',
+            key: 'completeness_pct',
+            percentage: true,
+            preference: 'higher'
+        },
+
+        {
+            name: 'Distinct Rows',
+            key: 'distinct_rows_pct',
+            percentage: true,
+            preference: 'higher'
+        }
+    ];
+
+    const tbody = el('comparisonTableBody');
+
+    tbody.replaceChildren();
+
+    for (const metric of metrics) {
+
+        const before = original[metric.key];
+
+        const after = cleaned[metric.key];
+
+        const available =
+            Number.isFinite(before) &&
+            Number.isFinite(after);
+
+        const difference =
+            available ? after - before : null;
+
+        const row = document.createElement('tr');
+
+        row.className =
+            'border-b border-[#262626] hover:bg-neutral-900';
+
+        // Metric name
+
+        const metricCell = document.createElement('td');
+
+        metricCell.className =
+            'py-3 px-4 text-sm text-white font-medium';
+
+        metricCell.textContent = metric.name;
+
+        // Original value
+
+        const originalCell = document.createElement('td');
+
+        originalCell.className =
+            'py-3 px-4 text-sm font-mono text-neutral-400';
+
+        originalCell.textContent =
+            formatComparisonValue(
+                before,
+                metric.percentage
+            );
+
+        // Cleaned value
+
+        const cleanedCell = document.createElement('td');
+
+        cleanedCell.className =
+            'py-3 px-4 text-sm font-mono text-white';
+
+        cleanedCell.textContent =
+            formatComparisonValue(
+                after,
+                metric.percentage
+            );
+
+        // Change value
+
+        const changeCell = document.createElement('td');
+
+        changeCell.className =
+            'py-3 px-4 text-sm font-mono font-bold whitespace-nowrap';
+
+        if (!available) {
+
+            changeCell.textContent = '—';
+
+            changeCell.style.color = '#A3A3A3';
+
+        } else {
+
+            const sign = difference > 0 ? '+' : '';
+
+            const formattedChange = metric.percentage
+                ? difference.toFixed(2) + ' pp'
+                : difference.toLocaleString();
+
+            changeCell.textContent =
+                sign + formattedChange;
+
+            if (
+                difference === 0 ||
+                metric.preference === 'neutral'
+            ) {
+
+                changeCell.style.color = '#A3A3A3';
+
+            } else {
+
+                const improved =
+                    metric.preference === 'higher'
+                        ? difference > 0
+                        : difference < 0;
+
+                changeCell.style.color =
+                    improved ? '#8CE000' : '#F87171';
+            }
+        }
+
+        row.append(
+            metricCell,
+            originalCell,
+            cleanedCell,
+            changeCell
+        );
+
+        tbody.appendChild(row);
+    }
+
+    // Original completeness progress
+
+    el('originalCompletenessText').textContent =
+        formatComparisonValue(
+            original.completeness_pct,
+            true
+        );
+
+    updateQualityBar(
+        'originalCompletenessBar',
+        original.completeness_pct
+    );
+
+    // Cleaned completeness progress
+
+    el('cleanedCompletenessText').textContent =
+        formatComparisonValue(
+            cleaned.completeness_pct,
+            true
+        );
+
+    updateQualityBar(
+        'cleanedCompletenessBar',
+        cleaned.completeness_pct
+    );
+
+    // Render transformation history
+
+    renderTransformationHistory();
+}
     function updateUI() {
       if (!currentData) return;
       document.getElementById('kpiRows').innerText = currentData.total_rows.toLocaleString();
