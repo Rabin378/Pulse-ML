@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PulseML — Accelerated C++17 Data Science &amp; AI Compute</title>
+   <!-- PulseML Browser Icon -->
+ <link
+  rel="icon"
+  type="image/svg+xml"
+  href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' 
+  viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%2376B900'/%3E%3Cpath d='M10 34h10l6-17 9 31 7-22 5 8h8' 
+  fill='none' stroke='%23000000' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
   <meta name="description" content="GPU-grade C++17 data science studio. Upload CSV datasets, profile distributions, and render real-time analytics at compiled speed." />
   <meta name="google-site-verification" content="8Qlb7qKr9jFa2w9ggBEKzIFOZu3mJIFvRKZIdGSMpvI" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -62,15 +70,61 @@
     }
 
     /* Animated Cursor-Following Character */
+   /* ============================================
+   PULSEML RESPONSIVE COMPANION
+============================================= */
+
+#cursorCompanion {
+
+    position: fixed;
+
+    right: 22px;
+
+    top: 50%;
+
+    z-index: 30;
+
+    pointer-events: none;
+
+    user-select: none;
+
+    will-change: transform;
+
+    filter: drop-shadow(
+        0 12px 24px rgba(118, 185, 0, 0.25)
+    );
+}
+
+/* Hide when the dashboard has limited side space */
+
+@media (max-width: 1599px) {
+
     #cursorCompanion {
-      position: fixed;
-      right: 22px;
-      top: 50%;
-      z-index: 45;
-      pointer-events: none;
-      will-change: transform;
-      filter: drop-shadow(0 12px 24px rgba(118, 185, 0, 0.28));
+        display: none !important;
     }
+}
+
+    /* Hide on touch-oriented devices */
+
+    @media (pointer: coarse) {
+
+    #cursorCompanion {
+        display: none !important;
+    }
+   }
+
+   /* Respect accessibility preferences */
+
+    @media (prefers-reduced-motion: reduce) {
+
+    #cursorCompanion {
+        display: none !important;
+    }
+
+    .jet-flame {
+        animation: none !important;
+    }
+   }
     @keyframes hoverJet {
       0%, 100% { transform: scaleY(1); opacity: 0.9; }
       50% { transform: scaleY(1.35); opacity: 0.5; }
@@ -100,6 +154,234 @@
     #boxTrack .quartiles {height:34px;background:#345211;border:1px solid #92d635}
     #boxTrack .middle {height:42px;border-left:3px solid white}
     #boxTrack .percentile {height:26px;border-left:2px dashed #ffc468}
+
+    /* ============================================
+   PULSEML RESPONSIVE DASHBOARD
+============================================= */
+
+/* Prevent grid content from forcing overflow */
+
+#workspace,
+#workspace .grid,
+#workspace .grid > *,
+.nv-card {
+
+    min-width: 0;
+}
+
+/* Responsive form controls */
+
+#workspace select,
+#workspace input,
+#workspace button {
+
+    max-width: 100%;
+}
+
+/* Preserve table readability */
+
+#workspace .overflow-x-auto {
+
+    -webkit-overflow-scrolling: touch;
+
+    scrollbar-width: thin;
+
+    scrollbar-color: #525252 #111111;
+}
+
+/* Long dataset names */
+
+#datasetTitle {
+
+    overflow-wrap: anywhere;
+
+    word-break: break-word;
+}
+
+/* Keyboard accessibility */
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+a:focus-visible {
+
+    outline: 2px solid #8CE000;
+
+    outline-offset: 4px;
+}
+
+/* Disabled controls */
+
+button:disabled {
+
+    cursor: not-allowed;
+}
+
+/* Tablet layout */
+
+@media (max-width: 1023px) {
+
+    #qualityDashboard,
+    #cleaningControls,
+    #comparisonDashboard,
+    #outlierDashboard {
+
+        padding: 18px;
+    }
+
+    #workspace h3 {
+
+        overflow-wrap: anywhere;
+    }
+
+    #outlierChart,
+    #mainChart {
+
+        max-width: 100%;
+    }
+}
+
+/* Mobile layout */
+
+@media (max-width: 767px) {
+
+    #qualityDashboard,
+    #cleaningControls,
+    #comparisonDashboard,
+    #outlierDashboard {
+
+        padding: 16px;
+    }
+
+    #workspace select {
+
+        width: 100%;
+
+        min-height: 46px;
+
+        font-size: 16px;
+    }
+
+    #applyCleaningBtn,
+    #detectOutlierBtn,
+    #downloadCleanedBtn {
+
+        width: 100%;
+
+        min-height: 46px;
+    }
+
+    #undoCleaningBtn,
+    #resetDatasetBtn {
+
+        min-height: 44px;
+
+        flex: 1 1 135px;
+    }
+
+    #cleaningControls:has(#undoCleaningBtn)
+    div:has(> #undoCleaningBtn) {
+
+        width: 100%;
+    }
+
+    #qualityDashboard table,
+    #comparisonDashboard table,
+    #outlierDashboard table {
+
+        min-width: 470px;
+    }
+
+    #qualityDashboard h3,
+    #cleaningControls h3,
+    #comparisonDashboard h3,
+    #outlierDashboard h3 {
+
+        font-size: 16px;
+    }
+
+    #cleaningBadge,
+    #comparisonStatus,
+    #qualityStatus,
+    #outlierStatus {
+
+        font-size: 10px;
+    }
+
+    #toast {
+
+        left: 12px;
+
+        right: 12px;
+
+        bottom: 16px;
+
+        max-width: calc(100vw - 24px);
+
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Small phones */
+
+@media (max-width: 480px) {
+
+    #workspace .nv-card {
+
+        padding: 14px;
+    }
+
+    #qualityCompleteness,
+    #qualityDistinct,
+    #qualityMissing,
+    #qualityDuplicates,
+    #comparisonOperations,
+    #comparisonRetention,
+    #comparisonRemoved,
+    #comparisonMissing {
+
+        font-size: 23px;
+    }
+
+    #outlierLower,
+    #outlierUpper,
+    #outlierCount,
+    #outlierRate {
+
+        font-size: 16px;
+
+        overflow-wrap: anywhere;
+    }
+
+    #cleaningDescription,
+    #outlierExplanation {
+
+        font-size: 13px;
+
+        line-height: 1.6;
+    }
+}
+
+/* Reduced motion support */
+
+@media (prefers-reduced-motion: reduce) {
+
+    html {
+
+        scroll-behavior: auto !important;
+    }
+
+    #workspace *,
+    #workspace *::before,
+    #workspace *::after {
+
+        animation-duration: 0.01ms !important;
+
+        animation-iteration-count: 1 !important;
+
+        transition-duration: 0.01ms !important;
+    }
+}
     </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#76B900] selection:text-black">
@@ -1533,8 +1815,64 @@
         botBubble.innerText = 'C++17 READY';
       }
     });
+      // ============================================
+// RESPONSIVE ANIMATION MANAGEMENT
+// ============================================
 
+const companionMedia = window.matchMedia(
+    '(min-width: 1600px) and ' +
+    '(pointer: fine) and ' +
+    '(prefers-reduced-motion: no-preference)'
+);
+
+let companionFrame = null;
+
+function companionEnabled() {
+
+    return (
+        companionMedia.matches &&
+        !document.hidden
+    );
+}
+
+   function syncCompanionAnimation() {
+
+    if (companionFrame !== null) {
+
+        cancelAnimationFrame(companionFrame);
+
+        companionFrame = null;
+    }
+
+    companion.style.display =
+        companionEnabled() ? 'block' : 'none';
+
+    if (companionEnabled()) {
+
+        companionFrame =
+            requestAnimationFrame(animateCompanion);
+    }
+
+    // Start or stop animation automatically
+
+    companionMedia.addEventListener(
+    'change',
+    syncCompanionAnimation
+   );
+
+    document.addEventListener(
+    'visibilitychange',
+    syncCompanionAnimation
+    );
+
+    syncCompanionAnimation();
+    }
     function animateCompanion() {
+      companionFrame = null;
+
+   if (!companionEnabled()) {
+    return;
+    }
       // Smooth spring-like vertical interpolation following cursor up & down
       currentY += (targetY - currentY) * 0.1;
       const bobbing = Math.sin(performance.now() / 420) * 4;
