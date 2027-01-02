@@ -671,6 +671,17 @@
       ↺ Reset Dataset
 
     </button>
+    <!-- Download Cleaned Dataset -->
+
+   <button id="downloadCleanedBtn"
+        type="button"
+        onclick="downloadCleanedCSV()"
+        disabled
+        class="nv-btn-primary px-5 py-3 text-xs font-bold uppercase disabled:opacity-30 disabled:cursor-not-allowed">
+
+  ↓ Download Cleaned CSV
+
+ </button>
 
   </div>
 
@@ -2264,6 +2275,7 @@ let cleaningBusy = false;
 // Show or reset cleaning controls
 
 function resetCleaningControls() {
+  el('downloadCleanedBtn').disabled = true;
 
   el('undoCleaningBtn').disabled = true;
 
@@ -3862,6 +3874,8 @@ function renderComparisonDashboard() {
 
 function updateVersionControls() {
 
+    updateDownloadButton();
+
     const state = cleaningState;
 
     const undoButton = el('undoCleaningBtn');
@@ -4156,6 +4170,260 @@ function resetDataset() {
 
     el('cleaningBadge').textContent =
         'ENGINE READY';
+}
+
+// ============================================
+// CLEANED CSV DOWNLOAD ENGINE
+// ============================================
+
+let exportBusy = false;
+
+
+// Update download button availability
+
+function updateDownloadButton() {
+
+    const button = el('downloadCleanedBtn');
+
+    const available =
+        cleaningState &&
+        cleaningState.currentCSV &&
+        cleaningState.operations.length > 0 &&
+        verified &&
+        getToken();
+
+    button.disabled =
+        !available ||
+        exportBusy ||
+        cleaningBusy;
+
+    button.textContent = exportBusy
+        ? 'Preparing Download...'
+        : '↓ Download Cleaned CSV';
+}
+
+
+// Download the current cleaned dataset
+
+async function downloadCleanedCSV() {
+
+    if (exportBusy || cleaningBusy || authBusy) {
+
+        showToast(
+            'Please wait for the current operation.'
+        );
+
+        return;
+    }
+
+    if (!verified || !getToken()) {
+
+        openAuthModal('login');
+
+        return;
+    }
+
+    if (!cleaningState?.currentCSV) {
+
+        showToast('Upload a dataset first.');
+
+        return;
+    }
+
+    if (!cleaningState.operations.length) {
+
+        showToast(
+            'Apply a cleaning operation first.'
+        );
+
+        return;
+    }
+
+    const state = cleaningState;
+
+    const csv = state.currentCSV;
+
+    const token = getToken();
+
+    const run = generation;
+
+    exportBusy = true;
+
+    updateDownloadButton();
+
+    try {
+
+        const response = await fetch('/api/export', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'text/csv',
+                'Authorization': `Bearer ${token}`
+            },
+
+            body: csv,
+
+            cache: 'no-store'
+        });
+
+        // Ignore outdated requests
+
+        if (
+            run !== generation ||
+            state !== cleaningState ||
+            state.currentCSV !== csv ||
+            token !== getToken()
+        ) {
+            return;
+        }
+
+        // Handle expired authentication
+
+        if (response.status === 401) {
+
+            clearSession();
+
+            openAuthModal('login');
+
+            showToast(
+                'Session expired. Please sign in again.'
+            );
+
+            return;
+        }
+
+        // Handle backend errors
+
+        if (!response.ok) {
+
+            let message =
+                `Export failed (HTTP ${response.status})`;
+
+            try {
+
+                const errorData =
+                    await response.json();
+
+                if (errorData.error) {
+                    message = errorData.error;
+                }
+
+            } catch {
+                // Keep the HTTP error message
+            }
+
+            throw new Error(message);
+        }
+
+        // Verify CSV response
+
+        const contentType =
+            response.headers.get('Content-Type') || '';
+
+        if (
+            contentType.split(';')[0]
+                .trim()
+                .toLowerCase() !== 'text/csv'
+        ) {
+
+            throw new Error(
+                'The server returned an invalid export format.'
+            );
+        }
+
+        const blob = await response.blob();
+
+        if (blob.size === 0) {
+
+            throw new Error(
+                'The exported file is empty.'
+            );
+        }
+
+        // Verify dataset has not changed
+
+        if (
+            run !== generation ||
+            state !== cleaningState ||
+            state.currentCSV !== csv ||
+            token !== getToken()
+        ) {
+            return;
+        }
+
+        // Generate a descriptive filename
+
+        const baseName = state.fileName
+            .replace(/\.csv$/i, '')
+            .replace(/[\\/:*?"<>|\x00-\x1F]/g, '_')
+            .slice(0, 100);
+
+        const now = new Date();
+
+        const date =
+            now.getFullYear() + '-' +
+            String(now.getMonth() + 1).padStart(2, '0') + '-' +
+            String(now.getDate()).padStart(2, '0');
+
+        const filename =
+            `${baseName || 'pulseml'}-cleaned-${date}.csv`;
+
+        // Create temporary browser download URL
+
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement('a');
+
+        link.href = url;
+
+        link.download = filename;
+
+        link.style.display = 'none';
+
+        document.body.appendChild(link);
+
+        try {
+
+            link.click();
+
+        } finally {
+
+            link.remove();
+
+            setTimeout(() => {
+
+                URL.revokeObjectURL(url);
+
+            }, 30000);
+        }
+
+        showToast(
+            `Download started: ${filename}`
+        );
+
+    } catch (error) {
+
+        if (
+            run !== generation ||
+            state !== cleaningState
+        ) {
+            return;
+        }
+
+        console.error(
+            'CSV export failed:',
+            error
+        );
+
+        showToast(error.message);
+
+    } finally {
+
+        exportBusy = false;
+
+        updateDownloadButton();
+    }
 }
     function updateUI() {
       if (!currentData) return;
