@@ -341,7 +341,7 @@
       </div>
     </div>
 
-    
+
 <!-- DATA QUALITY DASHBOARD -->
 <section id="qualityDashboard"
          class="hidden nv-card p-5 sm:p-6">
@@ -513,6 +513,191 @@
         </tbody>
 
       </table>
+
+    </div>
+
+  </div>
+
+</section>
+<!-- ============================================
+     INTERACTIVE DATA CLEANING CONTROLS
+============================================= -->
+
+<section id="cleaningControls"
+         class="hidden nv-card p-5 sm:p-6">
+
+  <!-- Header -->
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-[#262626]">
+
+    <div>
+
+      <div class="text-[10px] font-mono tracking-[0.2em] text-[#8CE000] uppercase mb-1">
+        Data Preprocessing
+      </div>
+
+      <h3 class="text-lg font-extrabold uppercase text-white">
+        Cleaning Operations
+      </h3>
+
+      <p class="text-xs text-neutral-400 mt-1">
+        Transform your dataset using the native C++ cleaning engine.
+      </p>
+
+    </div>
+
+    <span id="cleaningBadge"
+          class="text-[11px] font-mono text-[#8CE000] border border-[#76B900] px-3 py-1.5">
+      ENGINE READY
+    </span>
+
+  </div>
+
+  <!-- Controls -->
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-end">
+
+    <!-- Operation Selector -->
+
+    <div>
+
+      <label for="cleaningMethod"
+             class="block text-[11px] font-mono uppercase text-neutral-400 mb-2">
+        Cleaning Method
+      </label>
+
+      <select id="cleaningMethod"
+              onchange="updateCleaningMethod()"
+              class="w-full bg-black border border-[#333] text-white px-4 py-3 text-sm focus:outline-none focus:border-[#76B900]">
+
+        <option value="drop_duplicates">
+          Remove Duplicate Rows
+        </option>
+
+        <option value="drop_missing">
+          Remove Incomplete Rows
+        </option>
+
+        <option value="mean">
+          Mean Imputation
+        </option>
+
+        <option value="median">
+          Median Imputation
+        </option>
+
+        <option value="mode">
+          Mode Imputation
+        </option>
+
+      </select>
+
+    </div>
+
+    <!-- Column Selector -->
+
+    <div>
+
+      <label for="cleaningColumn"
+             class="block text-[11px] font-mono uppercase text-neutral-400 mb-2">
+        Target Column
+      </label>
+
+      <select id="cleaningColumn"
+              disabled
+              class="w-full bg-black border border-[#333] text-white px-4 py-3 text-sm focus:outline-none focus:border-[#76B900] disabled:opacity-40 disabled:cursor-not-allowed">
+
+        <option value="">All Columns</option>
+
+      </select>
+
+    </div>
+
+    <!-- Apply Button -->
+
+    <button id="applyCleaningBtn"
+            type="button"
+            onclick="applyCleaning()"
+            class="nv-btn-primary w-full py-3 px-5 text-sm font-bold uppercase disabled:opacity-50 disabled:cursor-not-allowed">
+
+      Apply Cleaning
+
+    </button>
+
+  </div>
+
+  <!-- Method Explanation -->
+
+  <div class="mt-5 bg-black border-l-2 border-[#76B900] px-4 py-3">
+
+    <div class="text-[10px] font-mono text-[#8CE000] uppercase mb-1">
+      Operation Description
+    </div>
+
+    <p id="cleaningDescription"
+       class="text-sm text-neutral-300">
+      Remove repeated records while keeping the first occurrence.
+    </p>
+
+  </div>
+
+  <!-- Live Result -->
+
+  <div id="cleaningResult"
+       role="status"
+       aria-live="polite"
+       class="hidden mt-5 bg-black border border-[#262626] p-4">
+
+    <div id="cleaningResultTitle"
+         class="text-xs font-bold uppercase font-mono text-[#8CE000] mb-3">
+      Cleaning Completed
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+
+      <div>
+        <div class="text-[10px] uppercase text-neutral-400 font-mono">
+          Previous Rows
+        </div>
+
+        <div id="cleanOriginalRows"
+             class="text-xl font-bold font-mono text-white mt-1">
+          —
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[10px] uppercase text-neutral-400 font-mono">
+          Remaining Rows
+        </div>
+
+        <div id="cleanRemainingRows"
+             class="text-xl font-bold font-mono text-[#8CE000] mt-1">
+          —
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[10px] uppercase text-neutral-400 font-mono">
+          Removed Rows
+        </div>
+
+        <div id="cleanRemovedRows"
+             class="text-xl font-bold font-mono text-amber-400 mt-1">
+          —
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[10px] uppercase text-neutral-400 font-mono">
+          Filled Cells
+        </div>
+
+        <div id="cleanFilledCells"
+             class="text-xl font-bold font-mono text-[#8CE000] mt-1">
+          —
+        </div>
+      </div>
 
     </div>
 
@@ -1211,6 +1396,8 @@ currentData = data;
 
 function clearQualityDashboard() {
 
+    resetCleaningControls();
+
     qualityRequestId++;
 
     el('qualityDashboard').classList.add('hidden');
@@ -1486,7 +1673,10 @@ async function loadQualityDashboard() {
 
         cleaningState.quality = report;
 
-        renderQualityDashboard(report);
+      renderQualityDashboard(report);
+
+        // Activate interactive cleaning controls
+        initializeCleaningControls();
 
     } catch (error) {
 
@@ -1515,8 +1705,468 @@ async function loadQualityDashboard() {
     }
 }
 
+// ============================================
+// INTERACTIVE DATA CLEANING ENGINE
+// ============================================
 
-    
+let cleaningBusy = false;
+
+
+// Show or reset cleaning controls
+
+function resetCleaningControls() {
+
+    el('cleaningControls').classList.add('hidden');
+
+    el('cleaningResult').classList.add('hidden');
+
+    el('cleaningMethod').value = 'drop_duplicates';
+
+    el('cleaningColumn').replaceChildren();
+
+    el('cleaningBadge').textContent = 'ENGINE READY';
+
+    el('cleaningBadge').style.color = '#8CE000';
+
+    el('applyCleaningBtn').textContent =
+        'Apply Cleaning';
+
+    el('applyCleaningBtn').disabled = false;
+
+    el('cleaningMethod').disabled = false;
+
+    el('cleaningColumn').disabled = true;
+}
+
+
+// Populate available dataset columns
+
+function initializeCleaningControls() {
+
+    if (!cleaningState ||
+        !cleaningState.quality ||
+        !verified) {
+
+        resetCleaningControls();
+        return;
+    }
+
+    el('cleaningControls').classList.remove('hidden');
+
+    updateCleaningMethod();
+}
+
+
+// Update selected cleaning method
+
+function updateCleaningMethod() {
+
+    const method = el('cleaningMethod').value;
+
+    const selector = el('cleaningColumn');
+
+    const previousColumn = selector.value;
+
+    selector.replaceChildren();
+
+    const descriptions = {
+
+        drop_duplicates:
+            'Remove repeated records while keeping the first occurrence.',
+
+        drop_missing:
+            'Remove rows containing one or more missing cells.',
+
+        mean:
+            'Replace missing numeric values with the arithmetic mean of the selected column.',
+
+        median:
+            'Replace missing numeric values with the median of the selected column.',
+
+        mode:
+            'Replace missing values with the most frequently occurring value.'
+    };
+
+    el('cleaningDescription').textContent =
+        descriptions[method] || '';
+
+    const requiresColumn =
+        ['mean', 'median', 'mode'].includes(method);
+
+    if (!requiresColumn) {
+
+        selector.add(
+            new Option('All Columns', '')
+        );
+
+        selector.disabled = true;
+
+        return;
+    }
+
+    selector.disabled = cleaningBusy;
+
+    selector.add(
+        new Option('Select a column', '')
+    );
+
+    if (!cleaningState?.quality) {
+        return;
+    }
+
+    for (const column of cleaningState.quality.columns) {
+
+        const label =
+            `${column.name} (${column.missing} missing)`;
+
+        const option = new Option(
+            label,
+            String(column.index)
+        );
+
+        selector.add(option);
+    }
+
+    // Preserve column selection when possible
+
+    if (
+        [...selector.options].some(
+            option => option.value === previousColumn
+        )
+    ) {
+        selector.value = previousColumn;
+    }
+}
+
+
+// Display cleaning summary
+
+function renderCleaningResult(result) {
+
+    el('cleaningResult').classList.remove('hidden');
+
+    el('cleanOriginalRows').textContent =
+        result.original_rows.toLocaleString();
+
+    el('cleanRemainingRows').textContent =
+        result.remaining_rows.toLocaleString();
+
+    el('cleanRemovedRows').textContent =
+        result.removed_rows.toLocaleString();
+
+    el('cleanFilledCells').textContent =
+        result.filled_cells.toLocaleString();
+
+    const operationNames = {
+
+        drop_duplicates: 'Duplicate Removal',
+
+        drop_missing: 'Incomplete Row Removal',
+
+        mean: 'Mean Imputation',
+
+        median: 'Median Imputation',
+
+        mode: 'Mode Imputation'
+    };
+
+    el('cleaningResultTitle').textContent =
+        `${operationNames[result.action]} Completed`;
+}
+
+
+// Send authenticated CSV requests
+
+async function cleaningRequest(url, csv, token) {
+
+    const response = await fetch(url, {
+
+        method: 'POST',
+
+        headers: {
+            'Content-Type': 'text/csv',
+            'Authorization': `Bearer ${token}`
+        },
+
+        body: csv,
+
+        cache: 'no-store'
+    });
+
+    if (response.status === 401) {
+
+        if (token === getToken()) {
+
+            clearSession();
+
+            openAuthModal('login');
+        }
+
+        throw new Error(
+            'Session expired. Please sign in again.'
+        );
+    }
+
+    return await readResponse(response);
+}
+
+
+// Execute cleaning operation
+
+async function applyCleaning() {
+
+    if (cleaningBusy || authBusy) {
+        return;
+    }
+
+    if (!cleaningState || !currentData) {
+
+        showToast('Upload a CSV dataset first.');
+
+        return;
+    }
+
+    if (!verified || !getToken()) {
+
+        openAuthModal('login');
+
+        return;
+    }
+
+    const action = el('cleaningMethod').value;
+
+    const column = el('cleaningColumn').value;
+
+    const requiresColumn =
+        ['mean', 'median', 'mode'].includes(action);
+
+    if (requiresColumn && column === '') {
+
+        showToast('Please select a target column.');
+
+        return;
+    }
+
+    // Build query parameters
+
+    const params = new URLSearchParams();
+
+    params.set('action', action);
+
+    if (requiresColumn) {
+        params.set('column', column);
+    }
+
+    const state = cleaningState;
+
+    const previousCSV = state.currentCSV;
+
+    const token = getToken();
+
+    const run = generation;
+
+    const started = performance.now();
+
+    cleaningBusy = true;
+
+    el('applyCleaningBtn').disabled = true;
+
+    el('applyCleaningBtn').textContent =
+        'Processing...';
+
+    el('cleaningMethod').disabled = true;
+
+    el('cleaningColumn').disabled = true;
+
+    el('cleaningBadge').textContent = 'PROCESSING';
+
+    el('cleaningBadge').style.color = '#FBBF24';
+
+    el('cleaningResult').classList.add('hidden');
+
+    try {
+
+        // Execute the C++ cleaning algorithm
+
+        const result = await cleaningRequest(
+            `/api/clean?${params.toString()}`,
+            previousCSV,
+            token
+        );
+
+        // Ignore stale requests
+
+        if (run !== generation ||
+            state !== cleaningState ||
+            token !== getToken()) {
+
+            return;
+        }
+
+        if (
+            !result.success ||
+            typeof result.cleaned_csv !== 'string' ||
+            !result.quality ||
+            !Array.isArray(result.quality.columns)
+        ) {
+
+            throw new Error(
+                'Invalid cleaning response.'
+            );
+        }
+
+        // Keep the current dataset when cleaning
+        // would remove every observation.
+
+        if (result.remaining_rows === 0) {
+
+            throw new Error(
+                'This operation would remove every row. Your dataset has been preserved.'
+            );
+        }
+
+        // Avoid exceeding the backend upload limit
+
+        if (
+            new Blob([result.cleaned_csv]).size >
+            10 * 1024 * 1024
+        ) {
+
+            throw new Error(
+                'The cleaned dataset exceeds the 10 MB analysis limit.'
+            );
+        }
+
+        // Recalculate advanced statistics
+
+        const updatedAnalysis = await cleaningRequest(
+            '/api/analyze',
+            result.cleaned_csv,
+            token
+        );
+
+        if (run !== generation ||
+            state !== cleaningState ||
+            token !== getToken()) {
+
+            return;
+        }
+
+        if (
+            typeof updatedAnalysis.total_rows !== 'number' ||
+            !Array.isArray(updatedAnalysis.stats) ||
+            updatedAnalysis.total_rows !== result.remaining_rows
+        ) {
+
+            throw new Error(
+                'Unable to verify updated statistics.'
+            );
+        }
+
+        // Save the previous dataset for future undo
+
+        if (
+            result.removed_rows > 0 ||
+            result.filled_cells > 0
+        ) {
+
+            state.undo.push(previousCSV);
+
+            // Retain up to five previous versions
+
+            if (state.undo.length > 5) {
+                state.undo.shift();
+            }
+        }
+
+        // Update state only after both requests succeed
+
+        state.currentCSV = result.cleaned_csv;
+
+        state.quality = result.quality;
+
+        currentData = updatedAnalysis;
+
+        const elapsed =
+            (performance.now() - started).toFixed(1);
+
+        // Refresh the analytics dashboard
+
+        updateUI();
+
+        // Refresh quality metrics
+
+        renderQualityDashboard(result.quality);
+
+        // Refresh cleaning controls
+
+        initializeCleaningControls();
+
+        // Display operation summary
+
+        renderCleaningResult(result);
+
+        // Update dataset information
+
+        el('status').textContent =
+            `CLEANED "${state.fileName}" — ` +
+            `${result.remaining_rows.toLocaleString()} ROWS ` +
+            `IN ${elapsed} MS`;
+
+        el('kpiLatency').textContent =
+            `${elapsed} ms`;
+
+        el('cleaningBadge').textContent =
+            'COMPLETED';
+
+        el('cleaningBadge').style.color =
+            '#8CE000';
+
+        showToast(
+            `Cleaning completed: ` +
+            `${result.removed_rows} rows removed, ` +
+            `${result.filled_cells} cells filled.`
+        );
+
+    } catch (error) {
+
+        if (run !== generation ||
+            state !== cleaningState) {
+
+            return;
+        }
+
+        console.error(
+            'Cleaning operation failed:',
+            error
+        );
+
+        el('cleaningBadge').textContent =
+            'OPERATION FAILED';
+
+        el('cleaningBadge').style.color =
+            '#F87171';
+
+        showToast(error.message);
+
+    } finally {
+
+        cleaningBusy = false;
+
+        el('applyCleaningBtn').disabled = false;
+
+        el('applyCleaningBtn').textContent =
+            'Apply Cleaning';
+
+        el('cleaningMethod').disabled = false;
+
+        if (cleaningState) {
+            updateCleaningMethod();
+        }
+    }
+}
+
+
     function updateUI() {
       if (!currentData) return;
       document.getElementById('kpiRows').innerText = currentData.total_rows.toLocaleString();
