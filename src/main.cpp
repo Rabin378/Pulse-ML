@@ -12,6 +12,7 @@
 #include "cleaning/imputer.hpp"
 #include "cleaning/row_filter.hpp"
 #include "cleaning/csv_export.hpp"
+#include "cleaning/outlier.hpp"
 #include <limits>
 #include <locale>
 #include <utility>
@@ -571,6 +572,232 @@ std::string clean_table_to_json(
 
     return json.str();
 }
+// ============================================
+// OUTLIER DETECTION ENGINE INTEGRATION
+// ============================================
+
+std::string outliers_to_json(
+    const CleaningTable& table,
+    const std::string& method,
+    const std::string& column_text
+) {
+    // Validate detection method
+    if (method != "iqr" && method != "zscore") {
+        throw std::invalid_argument(
+            "Supported methods are iqr and zscore"
+        );
+    }
+
+    // Validate column selection
+    if (column_text.empty()) {
+        throw std::invalid_argument(
+            "Column index is required"
+        );
+    }
+
+    if (column_text.find_first_not_of(
+            "0123456789"
+        ) != std::string::npos) {
+
+        throw std::invalid_argument(
+            "Invalid column index"
+        );
+    }
+
+    std::size_t column = 0;
+
+    try {
+        const auto parsed =
+            std::stoull(column_text);
+
+        if (parsed >= table.headers.size()) {
+            throw std::invalid_argument(
+                "Column index out of range"
+            );
+        }
+
+        column = static_cast<std::size_t>(parsed);
+    }
+    catch (const std::out_of_range&) {
+        throw std::invalid_argument(
+            "Column index out of range"
+        );
+    }
+
+    // Preserve the original data row positions
+    std::vector<double> values;
+
+    values.reserve(table.rows.size());
+
+    std::size_t missing_count = 0;
+    std::size_t invalid_count = 0;
+
+    const double unavailable =
+        std::numeric_limits<double>::quiet_NaN();
+
+    for (const auto& row : table.rows) {
+
+        const std::string cell =
+            trim_cell(row[column]);
+
+        // Handle missing values
+        if (cell.empty()) {
+
+            ++missing_count;
+            values.push_back(unavailable);
+            continue;
+        }
+
+        // Parse numeric values
+        try {
+            std::size_t used = 0;
+
+            const double value =
+                std::stod(cell, &used);
+
+            if (used == cell.size() &&
+                std::isfinite(value)) {
+
+                values.push_back(value);
+                continue;
+            }
+        }
+        catch (const std::invalid_argument&) {
+        }
+        catch (const std::out_of_range&) {
+        }
+
+        // Invalid numeric observation
+        ++invalid_count;
+        values.push_back(unavailable);
+    }
+
+    // Reject columns without numeric observations
+    if (missing_count + invalid_count ==
+        table.rows.size()) {
+
+        throw std::invalid_argument(
+            "Selected column has no valid numeric values"
+        );
+    }
+
+    // Execute the selected algorithm
+    Cleaning::OutlierReport report;
+
+    if (method == "iqr") {
+
+        report =
+            Cleaning::OutlierDetector::detectIQR(
+                values, 1.5
+            );
+    }
+    else {
+
+        report =
+            Cleaning::OutlierDetector::detectZScore(
+                values, 3.0
+            );
+    }
+
+    // Calculate outlier percentage
+    const double outlier_pct =
+        report.validCount == 0
+            ? 0.0
+            : 100.0 * report.outliers.size()
+                / report.validCount;
+
+    // Generate JSON response
+    std::ostringstream json;
+
+    json.imbue(std::locale::classic());
+    json << std::setprecision(15);
+
+    json << "{";
+
+    json << "\"success\":true";
+
+    json << ",\"method\":\""
+         << escape_json(method)
+         << "\"";
+
+    json << ",\"column_index\":"
+         << column;
+
+    json << ",\"column_name\":\""
+         << escape_json(table.headers[column])
+         << "\"";
+
+    json << ",\"total_rows\":"
+         << table.rows.size();
+
+    json << ",\"valid_count\":"
+         << report.validCount;
+
+    json << ",\"ignored_count\":"
+         << report.ignoredCount;
+
+    json << ",\"missing_count\":"
+         << missing_count;
+
+    json << ",\"invalid_count\":"
+         << invalid_count;
+
+    json << ",\"lower_bound\":";
+
+    write_number(json, report.lowerBound);
+
+    json << ",\"upper_bound\":";
+
+    write_number(json, report.upperBound);
+
+    json << ",\"outlier_count\":"
+         << report.outliers.size();
+
+    json << ",\"outlier_pct\":";
+
+    write_number(json, outlier_pct);
+
+    // Serialize individual outliers
+    json << ",\"outliers\":[";
+
+    for (std::size_t i = 0;
+         i < report.outliers.size();
+         ++i) {
+
+        if (i > 0) {
+            json << ",";
+        }
+
+        const auto& outlier =
+            report.outliers[i];
+
+        json << "{";
+
+        json << "\"row\":"
+             << outlier.row;
+
+        json << ",\"value\":";
+
+        write_number(json, outlier.value);
+
+        json << ",\"direction\":\""
+             << (
+                    outlier.value < report.lowerBound
+                    ? "lower"
+                    : "upper"
+                )
+             << "\"";
+
+        json << "}";
+    }
+
+    json << "]";
+
+    json << "}";
+
+    return json.str();
+}
+
 std::string generate_sample_csv(int rows = 500) {
     std::mt19937 gen(42);
     std::uniform_real_distribution<> ad_dist(100.0, 5000.0);
@@ -961,6 +1188,109 @@ svr.Post("/api/clean",
         }
     }
 );
+// ============================================
+// PROTECTED OUTLIER DETECTION API
+// ============================================
+
+svr.Post("/api/outliers",
+    [&](const httplib::Request& req,
+        httplib::Response& res) {
+
+        // Validate user session
+        {
+            std::lock_guard<std::mutex> lock(
+                serviceMutex
+            );
+
+            if (!sessions.validateSession(
+                    bearer(req)
+                )) {
+
+                error(
+                    res,
+                    401,
+                    "Unauthorized: Valid session token required"
+                );
+
+                return;
+            }
+        }
+
+        try {
+
+            if (!req.has_param("method")) {
+                error(
+                    res,
+                    400,
+                    "Detection method is required"
+                );
+                return;
+            }
+
+            if (!req.has_param("column")) {
+                error(
+                    res,
+                    400,
+                    "Column index is required"
+                );
+                return;
+            }
+
+            const std::string method =
+                req.get_param_value("method");
+
+            const std::string column =
+                req.get_param_value("column");
+
+            const auto table =
+                parse_cleaning_csv(req.body);
+
+            const auto result =
+                outliers_to_json(
+                    table,
+                    method,
+                    column
+                );
+
+            res.set_content(
+                result,
+                "application/json"
+            );
+        }
+        catch (const std::invalid_argument& e) {
+
+            error(res, 400, e.what());
+
+        }
+        catch (const std::out_of_range&) {
+
+            error(
+                res,
+                400,
+                "Invalid column selection"
+            );
+
+        }
+        catch (const std::overflow_error&) {
+
+            error(
+                res,
+                400,
+                "Numeric calculation overflow"
+            );
+
+        }
+        catch (const std::exception&) {
+
+            error(
+                res,
+                500,
+                "Unable to complete outlier detection"
+            );
+        }
+    }
+);
+
 
     svr.Get("/api/sample",
     [](const httplib::Request&,
