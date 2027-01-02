@@ -592,7 +592,13 @@
 
   <script>
     let currentData = null;
-    let chartInstance = null;
+ let chartInstance = null;
+
+// =====================================================
+// PULSEML DATA CLEANING STATE
+// =====================================================
+
+  let cleaningState = null;
 
     // =========================================================================
     // 1. ANIMATED CURSOR-FOLLOWING CHARACTER ENGINE (UP & DOWN + EYE TRACKING)
@@ -757,7 +763,10 @@
     function resetWorkspace() {
       clearDistribution();
       generation++;
-      currentData = null;
+      // Clear uploaded and processed data
+       cleaningState = null;
+       currentData = null;
+
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
       for (const id of ['statsBody','previewHead','previewBody','colSelect']) el(id).replaceChildren();
       for (const id of ['diagBadge','diagSkew','diagRange','diagCV']) el(id).textContent = '—';
@@ -842,7 +851,9 @@
       const res = await fetch('/api/sample');
       const data = await readResponse(res);
       if (run !== generation) return;
-      currentData = data;
+       // Public sample returns statistical JSON only
+       cleaningState = null;
+       currentData = data;
       const ms = (performance.now() - t0).toFixed(1);
       document.getElementById('datasetTitle').innerText = 'synthetic_ecommerce_1000.csv';
       document.getElementById('status').innerText = `PROFILED ${currentData.total_rows.toLocaleString()} ROWS IN ${ms} MS`;
@@ -909,8 +920,25 @@ async function processCSVFile(file) {
         }
 
         // 6. Update data only after success
-        if (run !== generation) return;
-        currentData = data;
+        // 6. Update data only after success
+if (run !== generation) return;
+
+// Initialize cleaning workspace
+cleaningState = {
+    fileName: file.name,
+
+    // Preserve the original dataset
+    originalCSV: text,
+
+    // Dataset currently being processed
+    currentCSV: text,
+
+    // Previous dataset versions
+    undo: []
+};
+
+// Store statistical analysis
+currentData = data;
 
         const ms = (performance.now() - t0).toFixed(1);
 
