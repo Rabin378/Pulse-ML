@@ -759,6 +759,50 @@ std::string outliers_to_json(
 
     write_number(json, outlier_pct);
 
+        // ============================================
+    // SCATTER PLOT OBSERVATIONS
+    // ============================================
+
+    json << ",\"observations\":[";
+
+    bool firstObservation = true;
+
+    for (std::size_t i = 0; i < values.size(); ++i) {
+
+        // Ignore missing and invalid observations
+        if (!std::isfinite(values[i])) {
+            continue;
+        }
+
+        if (!firstObservation) {
+            json << ",";
+        }
+
+        firstObservation = false;
+
+        const double value = values[i];
+
+        const bool isOutlier =
+            value < report.lowerBound ||
+            value > report.upperBound;
+
+        json << "{";
+
+        // Preserve the current CSV data row number
+        json << "\"row\":" << (i + 1);
+
+        json << ",\"value\":";
+
+        write_number(json, value);
+
+        json << ",\"is_outlier\":"
+             << (isOutlier ? "true" : "false");
+
+        json << "}";
+    }
+
+    json << "]";
+
     // Serialize individual outliers
     json << ",\"outliers\":[";
 
