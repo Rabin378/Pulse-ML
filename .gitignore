@@ -1,0 +1,23 @@
+
+# Compiled binaries
+/pulseml
+*.o
+*.out
+
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# Build directories
+build/
