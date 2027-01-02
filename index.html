@@ -85,7 +85,22 @@
     ::-webkit-scrollbar-track { background: #000000; }
     ::-webkit-scrollbar-thumb { background: #262626; }
     ::-webkit-scrollbar-thumb:hover { background: #76B900; }
-  </style>
+  
+    #statsTab th, #statsTab td {white-space:nowrap;text-align:right;padding:12px}
+    #statsTab tr > :first-child {position:sticky;left:0;background:#161616;text-align:left}
+    #statsTab tr[aria-selected=true] td {background:#20291a}
+    #statsTab button {color:#a6e84d;text-decoration:underline;text-underline-offset:4px}
+    #distribution {padding:22px;background:#141414;border:1px solid #303030}
+    #distribution[hidden] {display:none}
+    #summaryGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:14px}
+    #summaryGrid small {display:block;color:#aaa;margin-bottom:5px}
+    #summaryGrid b {font:600 14px monospace}
+    #boxTrack {position:relative;height:2px;background:#aaa;margin:34px 10px}
+    #boxTrack span {position:absolute;top:50%;transform:translateY(-50%);height:18px;border-left:2px solid #ccc}
+    #boxTrack .quartiles {height:34px;background:#345211;border:1px solid #92d635}
+    #boxTrack .middle {height:42px;border-left:3px solid white}
+    #boxTrack .percentile {height:26px;border-left:2px dashed #ffc468}
+    </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#76B900] selection:text-black">
 
@@ -332,7 +347,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-[#262626]">
           <div>
             <h3 class="text-base font-extrabold uppercase tracking-wide text-white">Telemetry Visualizer</h3>
-            <p class="text-xs font-mono text-neutral-400">Real-time sample series streamed from C++</p>
+            <p class="text-xs font-mono text-neutral-400">Charts use up to the first 100 valid values. Statistics use all valid values.</p>
           </div>
           <div class="flex items-center gap-2">
             <select id="chartTypeSelect" onchange="renderChart()" class="bg-black border border-neutral-700 text-white px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#76B900]">
@@ -383,32 +398,31 @@
       </aside>
     </div>
 
+    <section id="distribution" hidden aria-live="polite">
+      <h3 class="font-bold">Distribution · <span id="boxName" style="color:#9cdc42"></span></h3>
+      <p class="text-xs text-neutral-400 mt-2" id="boxNote"></p>
+      <div id="boxTrack" aria-hidden="true"></div>
+      <div id="summaryGrid"></div>
+    </section>
     <!-- Tabbed Statistical Summary & Raw Data -->
     <section class="nv-card overflow-hidden">
       <div class="flex items-center justify-between px-6 pt-4 border-b border-[#262626] bg-[#0D0D0D]">
         <div class="flex gap-6">
           <button id="tabStatsBtn" onclick="switchTab('stats')" class="pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-[#76B900] text-white">
-            Statistical Summary (.describe)
+            Advanced statistics
           </button>
           <button id="tabPreviewBtn" onclick="switchTab('preview')" class="pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-neutral-400 hover:text-white">
             Raw Data Preview
           </button>
         </div>
-        <span class="hidden sm:inline font-mono text-[11px] text-[#76B900] pb-3.5">C++17 STL VECTOR ENGINE</span>
+        <span class="hidden sm:inline font-mono text-[11px] text-[#76B900] pb-3.5">Select a feature to inspect its distribution</span>
       </div>
 
       <div id="statsTab" class="p-6 overflow-x-auto">
+        <p class="text-xs text-neutral-400">Population statistics · Scroll horizontally for all metrics · — means undefined or unavailable</p>
         <table class="w-full text-left text-sm">
           <thead class="text-xs font-mono uppercase text-neutral-400 border-b border-[#262626]">
-            <tr>
-              <th class="py-3 px-2">Feature</th>
-              <th class="py-3 px-2">Count</th>
-              <th class="py-3 px-2">Mean</th>
-              <th class="py-3 px-2">Std Dev</th>
-              <th class="py-3 px-2">Min</th>
-              <th class="py-3 px-2">Median</th>
-              <th class="py-3 px-2">Max</th>
-            </tr>
+            <tr id="metricLabels"><th>Feature</th></tr>
           </thead>
           <tbody id="statsBody" class="divide-y divide-[#262626]"></tbody>
         </table>
@@ -741,6 +755,7 @@
     }
     function demoLogin() { closeAuthModal(); loadSample(); el('workspace').scrollIntoView({behavior:'smooth'}); }
     function resetWorkspace() {
+      clearDistribution();
       generation++;
       currentData = null;
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
@@ -924,6 +939,60 @@ async function processCSVFile(file) {
     }
 }
 
+    const metrics = {
+      count:'Valid', missing:'Missing', invalid:'Invalid', mean:'Mean', std:'Std dev',
+      variance:'Variance', min:'Min', q1:'Q1', median:'Median', q3:'Q3', max:'Max',
+      range:'Range', iqr:'IQR', p95:'P95', skewness:'Skewness', kurtosis:'Excess kurtosis'
+    };
+    for (const label of Object.values(metrics)) {
+      const heading = document.createElement('th');
+      heading.textContent = label;
+      el('metricLabels').append(heading);
+    }
+
+    function displayMetric(key, value) {
+      if (!Number.isFinite(value)) return '—';
+      if (key === 'skewness' && Math.abs(value) < 1e-12) return '0';
+      if (value && (Math.abs(value) < 0.0001 || Math.abs(value) >= 1e9)) return value.toExponential(4);
+      return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+    }
+
+    function showDistribution(col) {
+      el('distribution').hidden = false;
+      el('boxName').textContent = col.name;
+      const track = el('boxTrack');
+      track.replaceChildren();
+      const keys = ['min','q1','median','q3','max','p95','iqr','missing','invalid'];
+      el('summaryGrid').innerHTML = keys.map(key =>
+        `<div><small>${metrics[key]}</small><b>${displayMetric(key,col[key])}</b></div>`
+      ).join('');
+      const available = keys.slice(0,6).every(key => Number.isFinite(col[key]));
+      track.hidden = !available || col.max === col.min;
+      if (!available) {
+        el('boxNote').textContent = 'Advanced statistics unavailable. Check the running backend version.';
+        return;
+      }
+      if (track.hidden) {
+        el('boxNote').textContent = 'All valid values are equal. Skewness and excess kurtosis are undefined.';
+        return;
+      }
+      el('boxNote').textContent = 'Whiskers show min and max. Green shows the middle 50%, white the median and gold the 95th percentile.';
+      const position = value => 100 * ((value - col.min) / (col.max - col.min));
+      function mark(key, style, width = 0) {
+        const marker = document.createElement('span');
+        marker.className = style;
+        marker.style.left = position(col[key]) + '%';
+        marker.style.width = width + '%';
+        marker.title = metrics[key] + ' ' + displayMetric(key, col[key]);
+        track.append(marker);
+      }
+      mark('min','end');
+      mark('max','end');
+      mark('q1','quartiles',position(col.q3) - position(col.q1));
+      mark('p95','percentile');
+      mark('median','middle');
+    }
+
     function updateUI() {
       if (!currentData) return;
       document.getElementById('kpiRows').innerText = currentData.total_rows.toLocaleString();
@@ -935,17 +1004,23 @@ async function processCSVFile(file) {
       select.innerHTML = '';
 
       currentData.stats.forEach((col, idx) => {
-        tbody.innerHTML += `
-          <tr class="hover:bg-[#1E1E1E] transition">
-            <td class="py-3 px-2 font-bold text-[#8CE000] font-mono">${escapeHTML(col.name)}</td>
-            <td class="py-3 px-2 font-mono text-neutral-300">${col.count.toLocaleString()}</td>
-            <td class="py-3 px-2 font-mono text-white">${col.mean.toFixed(2)}</td>
-            <td class="py-3 px-2 font-mono text-neutral-400">${col.std.toFixed(2)}</td>
-            <td class="py-3 px-2 font-mono text-neutral-400">${col.min.toFixed(2)}</td>
-            <td class="py-3 px-2 font-mono text-[#76B900]">${col.median.toFixed(2)}</td>
-            <td class="py-3 px-2 font-mono text-white">${col.max.toFixed(2)}</td>
-          </tr>`;
-        select.innerHTML += `<option value="${idx}">${escapeHTML(col.name.toUpperCase())}</option>`;
+        const row = tbody.insertRow();
+        const button = document.createElement('button');
+        button.textContent = col.name;
+        button.onclick = () => {
+          select.value = String(idx);
+          renderChart();
+          el('distribution').scrollIntoView({block:'center'});
+        };
+        row.insertCell().append(button);
+        for (const key of Object.keys(metrics)) {
+          const cell = row.insertCell();
+          cell.textContent = displayMetric(key, col[key]);
+          cell.title = String(col[key] ?? 'Undefined');
+          if (key === 'missing' && col[key]) cell.style.color = '#ffc468';
+          if (key === 'invalid' && col[key]) cell.style.color = '#ff958a';
+        }
+        select.add(new Option(col.name.toUpperCase(), idx));
       });
 
       const pHead = document.getElementById('previewHead');
@@ -967,8 +1042,14 @@ async function processCSVFile(file) {
       document.getElementById('tabPreviewBtn').className = !isStats ? 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-[#76B900] text-white' : 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-neutral-400';
     }
 
+    function clearDistribution() {
+      el('distribution').hidden = true;
+      for (const id of ['boxName','boxNote','boxTrack','summaryGrid']) el(id).replaceChildren();
+    }
+
     function renderChart() {
       if (!currentData || !currentData.stats.length) {
+        clearDistribution();
         if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
         for (const id of ['diagBadge', 'diagSkew', 'diagRange', 'diagCV']) document.getElementById(id).innerText = '—';
         return;
@@ -978,10 +1059,14 @@ async function processCSVFile(file) {
       const col = currentData.stats[idx];
 
       document.getElementById('diagBadge').innerText = col.name.toUpperCase();
-      const diff = col.mean - col.median;
-      document.getElementById('diagSkew').innerText = Math.abs(diff) < (col.std * 0.1) ? 'SYMMETRIC' : (diff > 0 ? 'RIGHT-SKEWED' : 'LEFT-SKEWED');
-      document.getElementById('diagRange').innerText = `${col.min.toFixed(1)} → ${col.max.toFixed(1)}`;
-      document.getElementById('diagCV').innerText = col.mean !== 0 ? ((col.std / Math.abs(col.mean)) * 100).toFixed(1) + '%' : '0%';
+      showDistribution(col);
+      Array.from(el('statsBody').rows).forEach((row, i) => {
+        row.setAttribute('aria-selected', String(i === Number(idx)));
+      });
+      el('diagSkew').textContent = displayMetric('skewness', col.skewness);
+      el('diagRange').textContent = displayMetric('range', col.range);
+      el('diagCV').textContent = col.mean === 0 ? '—' : displayMetric('cv', 100 * col.std / Math.abs(col.mean)) + '%';
+      if (typeof Chart === 'undefined') return;
 
       let labels = [], values = [], renderType = chartType;
       if (chartType === 'histogram') {
