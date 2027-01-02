@@ -234,7 +234,7 @@
              ondragover="handleDragOver(event)"
              ondragleave="handleDragLeave(event)"
              ondrop="handleDrop(event)"
-             onclick="document.getElementById('csvFileInput').click()"
+             onclick="if (event.target.id !== 'csvFileInput') document.getElementById('csvFileInput').click()"
              class="nv-card p-8 cursor-pointer relative overflow-hidden group">
           <div class="absolute top-0 left-0 w-full h-1 bg-[#76B900]"></div>
           <div class="flex items-center justify-between text-xs font-mono text-[#76B900] mb-4">
@@ -546,9 +546,10 @@
 
       <div class="grid grid-cols-2 bg-black p-1 border border-[#262626] mb-5 text-xs font-bold uppercase">
         <button id="tabLoginBtn" onclick="setAuthMode('login')" class="py-1.5 bg-[#76B900] text-black">Sign In</button>
-        <button id="tabSignupBtn" onclick="setAuthMode('signup')" class="py-1.5 text-neutral-400 hover:text-white">Register</button>
+        <button id="tabSignupBtn" onclick="setAuthMode('signup')" class="py-1.5 text-neutral-400 hover:text-white">Test Session</button>
       </div>
 
+      <p class="text-xs text-neutral-400 mb-3">Prototype only: use dummy credentials. Real account registration is not implemented.</p>
       <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
         <div id="nameFieldGroup" class="hidden">
           <label class="block text-[11px] font-mono uppercase text-neutral-400 mb-1">Full Name</label>
@@ -646,8 +647,13 @@
     }
 
     function initAuth() {
-      const saved = localStorage.getItem('pulseml_user');
-      if (saved) applyLoggedInUI(JSON.parse(saved));
+      localStorage.removeItem('pulseml_user'); // Remove legacy demo identity.
+      try {
+        const user = JSON.parse(sessionStorage.getItem('pulseml_user') || 'null');
+        if (user && typeof user.name === 'string' && sessionStorage.getItem('pulseml_token')) {
+          applyLoggedInUI(user);
+        } else { clearSession(); }
+      } catch { clearSession(); }
       renderHistory();
     }
 
@@ -659,37 +665,91 @@
 
     function setAuthMode(mode) {
       const isSignup = mode === 'signup';
-      document.getElementById('authModalTitle').innerText = isSignup ? 'Register PulseML Account' : 'Sign In to PulseML';
-      document.getElementById('authSubmitBtn').innerText = isSignup ? 'Create Node' : 'Access Workspace';
+      document.getElementById('authModalTitle').innerText = isSignup ? 'Start Prototype Workspace' : 'Sign In to PulseML';
+      document.getElementById('authSubmitBtn').innerText = isSignup ? 'Start Test Session' : 'Access Workspace';
       document.getElementById('nameFieldGroup').classList.toggle('hidden', !isSignup);
       document.getElementById('tabLoginBtn').className = isSignup ? 'py-1.5 text-neutral-400' : 'py-1.5 bg-[#76B900] text-black';
       document.getElementById('tabSignupBtn').className = isSignup ? 'py-1.5 bg-[#76B900] text-black' : 'py-1.5 text-neutral-400';
     }
 
-    function handleAuthSubmit(e) {
+    async function readResponse(res) {
+      let data;
+      try { data = await res.json(); }
+      catch { throw new Error(`Invalid server response (HTTP ${res.status})`); }
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    let authBusy = false;
+    async function loginUser(email, password, name) {
+      if (authBusy) return;
+      authBusy = true;
+      const button = document.getElementById('authSubmitBtn');
+      button.disabled = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: `${email}|${password}`
+        });
+        const data = await readResponse(res);
+        if (typeof data?.token !== 'string' || !data.token) throw new Error('Missing session token');
+        const user = { name, email: data.email || email };
+        sessionStorage.setItem('pulseml_token', data.token);
+        sessionStorage.setItem('pulseml_user', JSON.stringify(user));
+        applyLoggedInUI(user);
+        closeAuthModal();
+        document.getElementById('authPassword').value = '';
+        showToast(`Workspace session started: ${name}`);
+      } catch (error) {
+        console.error('Login failed:', error);
+        showToast(`Login failed: ${error.message}`);
+      } finally {
+        authBusy = false;
+        button.disabled = false;
+      }
+    }
+
+    async function handleAuthSubmit(e) {
       e.preventDefault();
       const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
       const name = document.getElementById('authName').value.trim() || email.split('@')[0];
-      const user = { name, email };
-      localStorage.setItem('pulseml_user', JSON.stringify(user));
-      applyLoggedInUI(user);
-      closeAuthModal();
-      showToast(`Authenticated: ${name}`);
+      if (email.includes('|') || password.includes('|')) {
+        showToast('The | character is not supported by the prototype login API');
+        return;
+      }
+      await loginUser(email, password, name);
     }
 
-    function demoLogin() {
-      const user = { name: 'Systems Architect', email: 'demo@pulseml.io' };
-      localStorage.setItem('pulseml_user', JSON.stringify(user));
-      applyLoggedInUI(user);
-      closeAuthModal();
-      showToast('Demo Pro Compute Activated');
+    async function demoLogin() {
+      // Prototype only: no real account verification on the current backend.
+      await loginUser('demo@pulseml.io', 'DemoTest123', 'Systems Architect');
     }
 
-    function logout() {
+    function clearSession() {
+      sessionStorage.removeItem('pulseml_token');
+      sessionStorage.removeItem('pulseml_user');
       localStorage.removeItem('pulseml_user');
       document.getElementById('authLoggedIn').classList.add('hidden');
       document.getElementById('authLoggedOut').classList.remove('hidden');
-      showToast('Session Terminated');
+    }
+
+    function logout() {
+      clearSession();
+      currentData = null;
+      if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+      for (const id of ['statsBody', 'previewHead', 'previewBody', 'colSelect']) {
+        document.getElementById(id).replaceChildren();
+      }
+      for (const id of ['diagBadge', 'diagSkew', 'diagRange', 'diagCV']) document.getElementById(id).innerText = '—';
+      document.getElementById('kpiRows').innerText = '0';
+      document.getElementById('kpiCols').innerText = '0';
+      document.getElementById('kpiLatency').innerText = '0 ms';
+      document.getElementById('datasetTitle').innerText = 'No dataset loaded';
+      document.getElementById('status').innerText = 'Signed out';
+      clearHistory();
+      showToast('Local session cleared');
     }
 
     function applyLoggedInUI(user) {
@@ -698,6 +758,10 @@
       document.getElementById('userNameDisplay').innerText = user.name;
       document.getElementById('userEmailDisplay').innerText = user.email;
       document.getElementById('userAvatar').innerText = user.name.charAt(0).toUpperCase();
+    }
+
+    function escapeHTML(value) {
+      return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
     }
 
     function recordHistory(filename, rows, ms) {
@@ -716,8 +780,8 @@
       }
       list.innerHTML = history.map(h => `
         <li class="flex items-center justify-between bg-black px-2.5 py-1.5 border border-[#262626]">
-          <span class="truncate max-w-[140px] text-neutral-300">${h.filename}</span>
-          <span class="text-[#76B900]">${h.rows}r • ${h.ms}ms</span>
+          <span class="truncate max-w-[140px] text-neutral-300">${escapeHTML(h.filename)}</span>
+          <span class="text-[#76B900]">${escapeHTML(h.rows)}r • ${escapeHTML(h.ms)}ms</span>
         </li>
       `).join('');
     }
@@ -732,32 +796,100 @@
     }
 
     async function loadSample() {
+      try {
       const t0 = performance.now();
       const res = await fetch('/api/sample');
-      currentData = await res.json();
+      currentData = await readResponse(res);
       const ms = (performance.now() - t0).toFixed(1);
       document.getElementById('datasetTitle').innerText = 'synthetic_ecommerce_1000.csv';
       document.getElementById('status').innerText = `PROFILED ${currentData.total_rows.toLocaleString()} ROWS IN ${ms} MS`;
       document.getElementById('kpiLatency').innerText = `${ms} ms`;
       recordHistory('synthetic_1000.csv', currentData.total_rows, ms);
       updateUI();
+      } catch (error) { document.getElementById('status').innerText = `ERROR: ${error.message}`; showToast(error.message); }
     }
 
-    function uploadCSV(e) { if (e.target.files[0]) processCSVFile(e.target.files[0]); }
+   function uploadCSV(e) {
+    const file = e.target.files[0];
 
-    async function processCSVFile(file) {
-      const text = await file.text();
-      const t0 = performance.now();
-      const res = await fetch('/api/analyze', { method: 'POST', body: text });
-      currentData = await res.json();
-      const ms = (performance.now() - t0).toFixed(1);
-      document.getElementById('datasetTitle').innerText = file.name;
-      document.getElementById('status').innerText = `PROFILED "${file.name}" (${currentData.total_rows.toLocaleString()} ROWS) IN ${ms} MS`;
-      document.getElementById('kpiLatency').innerText = `${ms} ms`;
-      recordHistory(file.name, currentData.total_rows, ms);
-      updateUI();
-      showToast(`Analyzed ${file.name}`);
+    if (file) {
+        processCSVFile(file);
     }
+
+    e.target.value = '';
+}
+
+async function processCSVFile(file) {
+    const status = document.getElementById('status');
+
+    try {
+        // 1. Validate the file
+        if (!file.name.toLowerCase().endsWith('.csv')) {
+            throw new Error('Please select a CSV file.');
+        }
+
+        if (file.size === 0) {
+            throw new Error('The CSV file is empty.');
+        }
+
+        // 2. Read the dataset
+        status.innerText = `PROCESSING "${file.name}"...`;
+
+        const text = await file.text();
+        const t0 = performance.now();
+
+        const token = sessionStorage.getItem('pulseml_token');
+        if (!token) { openAuthModal('login'); throw new Error('Please sign in before uploading a CSV.'); }
+        // 3. Send data to the backend
+        const res = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'text/csv',
+                'Authorization': `Bearer ${token}`
+            },
+            body: text
+        });
+
+        if (res.status === 401) {
+            clearSession();
+            openAuthModal('login');
+            throw new Error('Session expired or invalid. Sign in and upload again.');
+        }
+        const data = await readResponse(res);
+
+        // 5. Validate the returned data
+        if (typeof data?.total_rows !== 'number' || !Array.isArray(data.stats)) {
+            throw new Error('Invalid response from server.');
+        }
+
+        // 6. Update data only after success
+        currentData = data;
+
+        const ms = (performance.now() - t0).toFixed(1);
+
+        document.getElementById('datasetTitle').innerText =
+            file.name;
+
+        status.innerText =
+            `PROFILED "${file.name}" (${currentData.total_rows.toLocaleString()} ROWS) IN ${ms} MS`;
+
+        document.getElementById('kpiLatency').innerText =
+            `${ms} ms`;
+
+        recordHistory(file.name, currentData.total_rows, ms);
+
+        updateUI();
+
+        showToast(`Analyzed ${file.name}`);
+
+    } catch (error) {
+        console.error('CSV upload failed:', error);
+
+        status.innerText = `ERROR: ${error.message}`;
+
+        showToast(`Upload failed: ${error.message}`);
+    }
+}
 
     function updateUI() {
       if (!currentData) return;
@@ -772,7 +904,7 @@
       currentData.stats.forEach((col, idx) => {
         tbody.innerHTML += `
           <tr class="hover:bg-[#1E1E1E] transition">
-            <td class="py-3 px-2 font-bold text-[#8CE000] font-mono">${col.name}</td>
+            <td class="py-3 px-2 font-bold text-[#8CE000] font-mono">${escapeHTML(col.name)}</td>
             <td class="py-3 px-2 font-mono text-neutral-300">${col.count.toLocaleString()}</td>
             <td class="py-3 px-2 font-mono text-white">${col.mean.toFixed(2)}</td>
             <td class="py-3 px-2 font-mono text-neutral-400">${col.std.toFixed(2)}</td>
@@ -780,15 +912,15 @@
             <td class="py-3 px-2 font-mono text-[#76B900]">${col.median.toFixed(2)}</td>
             <td class="py-3 px-2 font-mono text-white">${col.max.toFixed(2)}</td>
           </tr>`;
-        select.innerHTML += `<option value="${idx}">${col.name.toUpperCase()}</option>`;
+        select.innerHTML += `<option value="${idx}">${escapeHTML(col.name.toUpperCase())}</option>`;
       });
 
       const pHead = document.getElementById('previewHead');
       const pBody = document.getElementById('previewBody');
-      pHead.innerHTML = `<tr>${(currentData.headers || []).map(h => `<th class="py-3 px-2">${h}</th>`).join('')}</tr>`;
+      pHead.innerHTML = `<tr>${(currentData.headers || []).map(h => `<th class="py-3 px-2">${escapeHTML(h)}</th>`).join('')}</tr>`;
       pBody.innerHTML = (currentData.preview || []).map(r => `
         <tr class="hover:bg-[#1E1E1E] transition">
-          ${r.map(c => `<td class="py-2.5 px-2 font-mono text-xs text-neutral-300">${c}</td>`).join('')}
+          ${r.map(c => `<td class="py-2.5 px-2 font-mono text-xs text-neutral-300">${escapeHTML(c)}</td>`).join('')}
         </tr>`).join('');
 
       renderChart();
@@ -803,7 +935,11 @@
     }
 
     function renderChart() {
-      if (!currentData || !currentData.stats.length) return;
+      if (!currentData || !currentData.stats.length) {
+        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+        for (const id of ['diagBadge', 'diagSkew', 'diagRange', 'diagCV']) document.getElementById(id).innerText = '—';
+        return;
+      }
       const idx = document.getElementById('colSelect').value;
       const chartType = document.getElementById('chartTypeSelect').value;
       const col = currentData.stats[idx];
