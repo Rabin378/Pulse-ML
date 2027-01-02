@@ -886,7 +886,8 @@ button:disabled {
       </label>
 
       <select id="cleaningColumn"
-              disabled
+           onchange="refreshCleaningValidation()"
+            disabled
               class="w-full bg-black border border-[#333] text-white px-4 py-3 text-sm focus:outline-none focus:border-[#76B900] disabled:opacity-40 disabled:cursor-not-allowed">
 
         <option value="">All Columns</option>
@@ -979,6 +980,13 @@ button:disabled {
     <p id="cleaningDescription"
        class="text-sm text-neutral-300">
       Remove repeated records while keeping the first occurrence.
+      <!-- Cleaning Validation Message -->
+
+   <p id="cleaningValidation"
+   role="status"
+   aria-live="polite"
+   class="hidden mt-3 text-xs font-mono text-amber-400">
+   </p>
     </p>
 
   </div>
@@ -2671,10 +2679,215 @@ function initializeCleaningControls() {
     updateVersionControls();
    }
 
+// ============================================
+// SMART CLEANING VALIDATION ENGINE
+// ============================================
 
+function getCleaningValidation() {
+
+    const state = cleaningState;
+
+    if (cleaningBusy) {
+
+        return {
+            allowed: false,
+            message: 'Cleaning operation in progress.'
+        };
+    }
+
+    if (!verified || !getToken()) {
+
+        return {
+            allowed: false,
+            message: 'Sign in to clean your dataset.'
+        };
+    }
+
+    if (!state || !state.quality) {
+
+        return {
+            allowed: false,
+            message: 'Upload a dataset first.'
+        };
+    }
+
+    const quality = state.quality;
+
+    const action = el('cleaningMethod').value;
+
+    const selectedColumn =
+        el('cleaningColumn').value;
+
+    // Duplicate removal
+
+    if (action === 'drop_duplicates') {
+
+        if (quality.duplicate_rows === 0) {
+
+            return {
+                allowed: false,
+                message: 'No duplicate rows detected.'
+            };
+        }
+
+        return {
+            allowed: true,
+            message:
+                `${quality.duplicate_rows} duplicate rows available for removal.`
+        };
+    }
+
+    // Missing row removal
+
+    if (action === 'drop_missing') {
+
+        if (quality.missing_cells === 0) {
+
+            return {
+                allowed: false,
+                message: 'No missing values detected.'
+            };
+        }
+
+        if (quality.affected_rows === quality.total_rows) {
+
+            return {
+                allowed: false,
+                message:
+                    'Removing incomplete rows would remove the entire dataset.'
+            };
+        }
+
+        return {
+            allowed: true,
+            message:
+                `${quality.affected_rows} incomplete rows available for removal.`
+        };
+    }
+
+    // Imputation validation
+
+    if (['mean', 'median', 'mode'].includes(action)) {
+
+        if (selectedColumn === '') {
+
+            return {
+                allowed: false,
+                message: 'Select a target column.'
+            };
+        }
+
+        const column = quality.columns.find(
+            item => item.index === Number(selectedColumn)
+        );
+
+        if (!column) {
+
+            return {
+                allowed: false,
+                message: 'Invalid column selection.'
+            };
+        }
+
+        if (column.missing === 0) {
+
+            return {
+                allowed: false,
+                message:
+                    `${column.name} contains no missing values.`
+            };
+        }
+
+        if (column.missing === quality.total_rows) {
+
+            return {
+                allowed: false,
+                message:
+                    'This column has no observed values for imputation.'
+            };
+        }
+
+        // Check whether numeric analysis exists
+
+        if (action === 'mean' || action === 'median') {
+
+            const numericFeature =
+                currentData?.stats?.find(
+                    item => item.name === column.name
+                );
+
+            if (!numericFeature ||
+                numericFeature.count === 0) {
+
+                return {
+                    allowed: false,
+                    message:
+                        'Mean and median require numeric observations.'
+                };
+            }
+
+            if (numericFeature.invalid > 0) {
+
+                return {
+                    allowed: false,
+                    message:
+                        'Resolve invalid numeric values before imputation.'
+                };
+            }
+        }
+
+        return {
+            allowed: true,
+            message:
+                `${column.missing} missing cells available for imputation.`
+        };
+    }
+
+    return {
+        allowed: false,
+        message: 'Select a supported cleaning operation.'
+    };
+}
+
+
+// Update button and validation message
+
+function refreshCleaningValidation() {
+
+    const validation = getCleaningValidation();
+
+    const button = el('applyCleaningBtn');
+
+    const message = el('cleaningValidation');
+
+    button.disabled = !validation.allowed;
+
+    button.setAttribute(
+        'aria-disabled',
+        String(!validation.allowed)
+    );
+
+    message.textContent = validation.message;
+
+    message.classList.remove('hidden');
+
+    message.style.color =
+        validation.allowed
+            ? '#8CE000'
+            : '#FBBF24';
+
+    button.title = validation.message;
+
+    return validation.allowed;
+}
 // Update selected cleaning method
-
 function updateCleaningMethod() {
+
+    populateCleaningMethod();
+
+    refreshCleaningValidation();
+}
+function populateCleaningMethod() {
 
     const method = el('cleaningMethod').value;
 
@@ -2829,6 +3042,9 @@ async function cleaningRequest(url, csv, token) {
 // Execute cleaning operation
 
 async function applyCleaning() {
+  if (!refreshCleaningValidation()) {
+    return;
+}
 
     if (cleaningBusy || authBusy) {
         return;
