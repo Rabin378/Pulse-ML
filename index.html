@@ -705,6 +705,228 @@
 
 </section>
 
+<!-- ============================================
+     STATISTICAL OUTLIER DETECTION
+============================================= -->
+
+<section id="outlierDashboard"
+         class="hidden nv-card p-5 sm:p-6">
+
+  <!-- Header -->
+
+  <div class="flex flex-wrap justify-between items-center gap-3 mb-6 pb-4 border-b border-[#262626]">
+
+    <div>
+
+      <div class="text-[10px] font-mono tracking-[0.2em] text-[#8CE000] uppercase mb-1">
+        Statistical Intelligence
+      </div>
+
+      <h3 class="text-lg font-extrabold uppercase text-white">
+        Outlier Detection
+      </h3>
+
+      <p class="text-xs text-neutral-400 mt-1">
+        Identify unusual observations using IQR and Z-score analysis.
+      </p>
+
+    </div>
+
+    <span id="outlierStatus"
+          role="status"
+          aria-live="polite"
+          class="text-xs font-mono text-[#8CE000]">
+      READY
+    </span>
+
+  </div>
+
+  <!-- Algorithm Controls -->
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+
+    <div>
+
+      <label for="outlierColumn"
+             class="block text-[11px] uppercase font-mono text-neutral-400 mb-2">
+        Target Feature
+      </label>
+
+      <select id="outlierColumn"
+              onchange="clearOutlierResults()"
+              class="w-full bg-black border border-[#333] text-white px-4 py-3 text-sm focus:outline-none focus:border-[#76B900]">
+      </select>
+
+    </div>
+
+    <div>
+
+      <label for="outlierMethod"
+             class="block text-[11px] uppercase font-mono text-neutral-400 mb-2">
+        Detection Algorithm
+      </label>
+
+      <select id="outlierMethod"
+              onchange="clearOutlierResults()"
+              class="w-full bg-black border border-[#333] text-white px-4 py-3 text-sm focus:outline-none focus:border-[#76B900]">
+
+        <option value="iqr">
+          IQR — Interquartile Range
+        </option>
+
+        <option value="zscore">
+          Z-Score — Standard Deviation
+        </option>
+
+      </select>
+
+    </div>
+
+    <button id="detectOutlierBtn"
+            type="button"
+            onclick="detectOutliers()"
+            class="nv-btn-primary w-full py-3 px-5 uppercase text-sm font-bold disabled:opacity-50">
+
+      Detect Outliers
+
+    </button>
+
+  </div>
+
+  <!-- Explanation -->
+
+  <div class="mt-5 bg-black border-l-2 border-[#76B900] p-4">
+
+    <p id="outlierExplanation"
+       class="text-sm text-neutral-300">
+
+      IQR identifies values outside 1.5 times the interquartile range
+      beyond the first and third quartiles.
+
+    </p>
+
+  </div>
+
+  <!-- Analysis Results -->
+
+  <div id="outlierResults" class="hidden mt-6">
+
+    <!-- Metric Cards -->
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+
+      <div class="bg-black border border-[#262626] p-4">
+        <div class="text-[11px] uppercase font-mono text-neutral-400">
+          Lower Boundary
+        </div>
+        <div id="outlierLower"
+             class="text-xl font-black font-mono text-amber-400 mt-2 break-words">
+          —
+        </div>
+      </div>
+
+      <div class="bg-black border border-[#262626] p-4">
+        <div class="text-[11px] uppercase font-mono text-neutral-400">
+          Upper Boundary
+        </div>
+        <div id="outlierUpper"
+             class="text-xl font-black font-mono text-amber-400 mt-2 break-words">
+          —
+        </div>
+      </div>
+
+      <div class="bg-black border border-[#262626] p-4">
+        <div class="text-[11px] uppercase font-mono text-neutral-400">
+          Detected Outliers
+        </div>
+        <div id="outlierCount"
+             class="text-xl font-black font-mono text-red-400 mt-2">
+          —
+        </div>
+      </div>
+
+      <div class="bg-black border border-[#262626] p-4">
+        <div class="text-[11px] uppercase font-mono text-neutral-400">
+          Outlier Rate
+        </div>
+        <div id="outlierRate"
+             class="text-xl font-black font-mono text-red-400 mt-2">
+          —
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Scatter Plot -->
+
+    <div class="mt-6 bg-black border border-[#262626] p-4">
+
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+
+        <h4 id="outlierChartTitle"
+            class="text-sm font-bold uppercase text-white">
+          Observation Distribution
+        </h4>
+
+        <span id="outlierObservationCount"
+              class="text-xs font-mono text-neutral-400">
+        </span>
+
+      </div>
+
+      <div class="relative h-80">
+        <canvas id="outlierChart"></canvas>
+      </div>
+
+      <p id="outlierChartNote"
+         class="mt-3 text-xs text-neutral-400">
+      </p>
+
+    </div>
+
+    <!-- Outlier Records -->
+
+    <div class="mt-6">
+
+      <h4 class="text-sm font-extrabold uppercase text-white mb-4">
+        Flagged Observations
+      </h4>
+
+      <div class="overflow-x-auto max-h-72">
+
+        <table class="w-full text-left text-sm">
+
+          <thead class="bg-black">
+
+            <tr class="text-xs uppercase font-mono text-neutral-400">
+
+              <th class="py-3 px-3">Row</th>
+              <th class="py-3 px-3">Feature</th>
+              <th class="py-3 px-3">Value</th>
+              <th class="py-3 px-3">Classification</th>
+
+            </tr>
+
+          </thead>
+
+          <tbody id="outlierTableBody">
+          </tbody>
+
+        </table>
+
+      </div>
+
+      <p class="text-xs text-neutral-400 mt-4">
+        Row numbers refer to the current dataset, excluding the header.
+        Flagged observations are preserved for review.
+      </p>
+
+    </div>
+
+  </div>
+
+</section>
+
     <!-- Visualization Studio & Diagnostics -->
     <div class="grid lg:grid-cols-12 gap-6">
       <section class="lg:col-span-8 nv-card p-6">
@@ -1716,6 +1938,8 @@ let cleaningBusy = false;
 
 function resetCleaningControls() {
 
+    resetOutlierDashboard();
+
     el('cleaningControls').classList.add('hidden');
 
     el('cleaningResult').classList.add('hidden');
@@ -1753,8 +1977,11 @@ function initializeCleaningControls() {
 
     el('cleaningControls').classList.remove('hidden');
 
-    updateCleaningMethod();
-}
+   updateCleaningMethod();
+
+   // Initialize outlier detection
+    initializeOutlierDashboard();
+   }
 
 
 // Update selected cleaning method
@@ -2166,6 +2393,677 @@ async function applyCleaning() {
     }
 }
 
+// ============================================
+// OUTLIER VISUALIZATION ENGINE
+// ============================================
+
+let outlierChartInstance = null;
+
+let outlierRequestId = 0;
+
+
+// Format statistical values
+
+function formatOutlierNumber(value) {
+
+    if (!Number.isFinite(value)) {
+        return '—';
+    }
+
+    return value.toLocaleString('en-US', {
+        maximumFractionDigits: 4
+    });
+}
+
+
+// Clear previous results
+
+function clearOutlierResults() {
+
+    outlierRequestId++;
+
+    if (outlierChartInstance) {
+
+        outlierChartInstance.destroy();
+
+        outlierChartInstance = null;
+    }
+
+    el('outlierResults').classList.add('hidden');
+
+    el('outlierTableBody').replaceChildren();
+
+    el('outlierStatus').textContent = 'READY';
+
+    el('outlierStatus').style.color = '#8CE000';
+
+    el('detectOutlierBtn').disabled = false;
+
+    el('detectOutlierBtn').textContent =
+        'Detect Outliers';
+
+    el('outlierColumn').disabled = false;
+
+    el('outlierMethod').disabled = false;
+
+    const method = el('outlierMethod').value;
+
+    el('outlierExplanation').textContent =
+        method === 'iqr'
+            ? 'IQR identifies observations below Q1 − 1.5 × IQR or above Q3 + 1.5 × IQR.'
+            : 'Z-score identifies observations more than three population standard deviations from the mean.';
+}
+
+
+// Reset the complete dashboard
+
+function resetOutlierDashboard() {
+
+    clearOutlierResults();
+
+    el('outlierDashboard').classList.add('hidden');
+
+    el('outlierColumn').replaceChildren();
+}
+
+
+// Initialize available features
+
+function initializeOutlierDashboard() {
+
+    clearOutlierResults();
+
+    if (!cleaningState ||
+        !currentData ||
+        !verified ||
+        !currentData.stats.length) {
+
+        resetOutlierDashboard();
+
+        return;
+    }
+
+    const selector = el('outlierColumn');
+
+    const previousValue = selector.value;
+
+    selector.replaceChildren();
+
+    // Match numeric feature names to CSV columns
+
+    const numericNames = new Set(
+        currentData.stats.map(column => column.name)
+    );
+
+    currentData.headers.forEach((name, index) => {
+
+        if (numericNames.has(name)) {
+
+            selector.add(
+                new Option(
+                    `${name} — Column ${index + 1}`,
+                    String(index)
+                )
+            );
+        }
+    });
+
+    if (!selector.options.length) {
+
+        resetOutlierDashboard();
+
+        return;
+    }
+
+    if (
+        [...selector.options].some(
+            option => option.value === previousValue
+        )
+    ) {
+        selector.value = previousValue;
+    }
+
+    el('outlierDashboard').classList.remove('hidden');
+}
+
+
+// Execute outlier detection
+
+async function detectOutliers() {
+
+    if (authBusy || cleaningBusy) {
+        showToast('Please wait for the current operation.');
+        return;
+    }
+
+    if (!cleaningState || !verified || !getToken()) {
+
+        showToast('Sign in and upload a CSV first.');
+
+        return;
+    }
+
+    const column = el('outlierColumn').value;
+
+    const method = el('outlierMethod').value;
+
+    if (column === '') {
+
+        showToast('Select a numeric feature.');
+
+        return;
+    }
+
+    clearOutlierResults();
+
+    const requestId = ++outlierRequestId;
+
+    const state = cleaningState;
+
+    const csv = state.currentCSV;
+
+    const token = getToken();
+
+    const run = generation;
+
+    const params = new URLSearchParams({
+        column,
+        method
+    });
+
+    el('detectOutlierBtn').disabled = true;
+
+    el('detectOutlierBtn').textContent =
+        'Analyzing...';
+
+    el('outlierColumn').disabled = true;
+
+    el('outlierMethod').disabled = true;
+
+    el('outlierStatus').textContent =
+        'ANALYZING OBSERVATIONS';
+
+    el('outlierStatus').style.color =
+        '#FBBF24';
+
+    try {
+
+        const report = await cleaningRequest(
+            `/api/outliers?${params.toString()}`,
+            csv,
+            token
+        );
+
+        // Ignore outdated responses
+
+        if (
+            requestId !== outlierRequestId ||
+            run !== generation ||
+            state !== cleaningState ||
+            csv !== state.currentCSV ||
+            token !== getToken()
+        ) {
+            return;
+        }
+
+        if (
+            !report.success ||
+            !Array.isArray(report.observations) ||
+            !Array.isArray(report.outliers)
+        ) {
+
+            throw new Error(
+                'Invalid outlier API response.'
+            );
+        }
+
+        renderOutlierDashboard(report);
+
+        showToast(
+            `${report.outlier_count} outliers detected.`
+        );
+
+    } catch (error) {
+
+        if (
+            requestId !== outlierRequestId ||
+            state !== cleaningState
+        ) {
+            return;
+        }
+
+        console.error(
+            'Outlier detection failed:',
+            error
+        );
+
+        el('outlierStatus').textContent =
+            'ANALYSIS FAILED';
+
+        el('outlierStatus').style.color =
+            '#F87171';
+
+        showToast(error.message);
+
+    } finally {
+
+        if (requestId === outlierRequestId) {
+
+            el('detectOutlierBtn').disabled = false;
+
+            el('detectOutlierBtn').textContent =
+                'Detect Outliers';
+
+            el('outlierColumn').disabled = false;
+
+            el('outlierMethod').disabled = false;
+        }
+    }
+}
+
+
+// Render the statistical dashboard
+
+function renderOutlierDashboard(report) {
+
+    el('outlierResults').classList.remove('hidden');
+
+    el('outlierLower').textContent =
+        formatOutlierNumber(report.lower_bound);
+
+    el('outlierUpper').textContent =
+        formatOutlierNumber(report.upper_bound);
+
+    el('outlierCount').textContent =
+        report.outlier_count.toLocaleString();
+
+    el('outlierRate').textContent =
+        report.outlier_pct.toFixed(2) + '%';
+
+    const color =
+        report.outlier_count > 0
+            ? '#F87171'
+            : '#8CE000';
+
+    el('outlierCount').style.color = color;
+
+    el('outlierRate').style.color = color;
+
+    el('outlierStatus').textContent =
+        report.outlier_count > 0
+            ? 'OUTLIERS DETECTED'
+            : 'NO OUTLIERS DETECTED';
+
+    el('outlierStatus').style.color = color;
+
+    el('outlierChartTitle').textContent =
+        `${report.column_name} — ${report.method.toUpperCase()}`;
+
+    el('outlierObservationCount').textContent =
+        `${report.valid_count.toLocaleString()} valid · ` +
+        `${report.ignored_count.toLocaleString()} ignored`;
+
+    renderOutlierScatter(report);
+
+    renderOutlierTable(report);
+}
+
+// ============================================
+// CHART.JS OUTLIER SCATTER PLOT
+// ============================================
+
+function renderOutlierScatter(report) {
+
+    if (outlierChartInstance) {
+
+        outlierChartInstance.destroy();
+
+        outlierChartInstance = null;
+    }
+
+    const normal = [];
+
+    const flagged = [];
+
+    for (const observation of report.observations) {
+
+        const point = {
+            x: observation.row,
+            y: observation.value
+        };
+
+        if (observation.is_outlier) {
+
+            flagged.push(point);
+
+        } else {
+
+            normal.push(point);
+        }
+    }
+
+    // Limit normal observations for browser performance
+
+    const maxNormalPoints = 2000;
+
+    const step = Math.max(
+        1,
+        Math.ceil(normal.length / maxNormalPoints)
+    );
+
+    const visibleNormal = normal.filter(
+        (_, index) => index % step === 0
+    );
+
+    const maxRow = Math.max(
+        1,
+        report.total_rows
+    );
+
+    const datasets = [
+
+        {
+            label: 'Normal',
+            data: visibleNormal,
+            backgroundColor: '#8CE000',
+            borderColor: '#76B900',
+            pointRadius: 4,
+            pointHoverRadius: 7,
+            order: 2
+        },
+
+        {
+            label: 'Outliers',
+            data: flagged,
+            backgroundColor: '#EF4444',
+            borderColor: '#FCA5A5',
+            borderWidth: 2,
+            pointRadius: 7,
+            pointHoverRadius: 10,
+            order: 1
+        }
+    ];
+
+    // Add statistical boundary lines
+
+    const boundaries = [
+
+        {
+            name: 'Upper Boundary',
+            value: report.upper_bound
+        },
+
+        {
+            name: 'Lower Boundary',
+            value: report.lower_bound
+        }
+    ];
+
+    for (const boundary of boundaries) {
+
+        if (!Number.isFinite(boundary.value)) {
+            continue;
+        }
+
+        datasets.push({
+
+            type: 'line',
+
+            label: boundary.name,
+
+            data: [
+                { x: 1, y: boundary.value },
+                { x: Math.max(2, maxRow), y: boundary.value }
+            ],
+
+            borderColor: '#FBBF24',
+
+            backgroundColor: '#FBBF24',
+
+            borderDash: [7, 5],
+
+            borderWidth: 1.5,
+
+            pointRadius: 0,
+
+            pointHoverRadius: 0,
+
+            fill: false,
+
+            tension: 0,
+
+            order: 3
+        });
+    }
+
+    const ctx = el('outlierChart').getContext('2d');
+
+    outlierChartInstance = new Chart(ctx, {
+
+        type: 'scatter',
+
+        data: {
+            datasets
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            animation: false,
+
+            interaction: {
+                mode: 'nearest',
+                intersect: true
+            },
+
+            plugins: {
+
+                legend: {
+
+                    position: 'bottom',
+
+                    labels: {
+
+                        color: '#D4D4D4',
+
+                        padding: 18,
+
+                        font: {
+                            family: 'monospace',
+                            size: 11
+                        }
+                    }
+                },
+
+                tooltip: {
+
+                    backgroundColor: '#141414',
+
+                    borderColor: '#404040',
+
+                    borderWidth: 1,
+
+                    titleColor: '#8CE000',
+
+                    bodyColor: '#FFFFFF',
+
+                    callbacks: {
+
+                        label(context) {
+
+                            const value =
+                                context.parsed.y;
+
+                            const row =
+                                context.parsed.x;
+
+                            return [
+                                context.dataset.label,
+                                `Row: ${row}`,
+                                `Value: ${formatOutlierNumber(value)}`
+                            ];
+                        }
+                    }
+                }
+            },
+
+            scales: {
+
+                x: {
+
+                    type: 'linear',
+
+                    title: {
+
+                        display: true,
+
+                        text: 'Dataset Row',
+
+                        color: '#A3A3A3'
+                    },
+
+                    ticks: {
+
+                        color: '#A3A3A3',
+
+                        precision: 0
+                    },
+
+                    grid: {
+                        color: '#202020'
+                    }
+                },
+
+                y: {
+
+                    title: {
+
+                        display: true,
+
+                        text: report.column_name,
+
+                        color: '#A3A3A3'
+                    },
+
+                    ticks: {
+                        color: '#A3A3A3'
+                    },
+
+                    grid: {
+                        color: '#202020'
+                    }
+                }
+            }
+        }
+    });
+
+    // Explain chart sampling
+
+    el('outlierChartNote').textContent =
+        normal.length > visibleNormal.length
+            ? `Displaying ${visibleNormal.length} sampled normal observations and all ${flagged.length} outliers. Statistics use all valid observations.`
+            : 'All valid observations are displayed. Hover over individual points to inspect their values.';
+}
+
+// ============================================
+// FLAGGED OBSERVATIONS TABLE
+// ============================================
+
+function renderOutlierTable(report) {
+
+    const tbody = el('outlierTableBody');
+
+    tbody.replaceChildren();
+
+    if (report.outliers.length === 0) {
+
+        const row = document.createElement('tr');
+
+        const cell = document.createElement('td');
+
+        cell.colSpan = 4;
+
+        cell.className =
+            'py-6 text-center font-mono text-[#8CE000]';
+
+        cell.textContent =
+            'No outliers detected in this feature.';
+
+        row.appendChild(cell);
+
+        tbody.appendChild(row);
+
+        return;
+    }
+
+    const maxDisplayedRows = 200;
+
+    for (const outlier of report.outliers.slice(
+        0,
+        maxDisplayedRows
+    )) {
+
+        const row = document.createElement('tr');
+
+        row.className =
+            'border-b border-[#262626] hover:bg-neutral-900';
+
+        const values = [
+
+            outlier.row.toLocaleString(),
+
+            report.column_name,
+
+            formatOutlierNumber(outlier.value),
+
+            outlier.direction === 'upper'
+                ? 'UPPER OUTLIER'
+                : 'LOWER OUTLIER'
+        ];
+
+        values.forEach((value, index) => {
+
+            const cell = document.createElement('td');
+
+            cell.className =
+                'py-3 px-3 font-mono text-sm';
+
+            cell.textContent = value;
+
+            cell.style.color =
+                index >= 2
+                    ? '#F87171'
+                    : '#E5E5E5';
+
+            row.appendChild(cell);
+        });
+
+        tbody.appendChild(row);
+    }
+
+    if (report.outliers.length > maxDisplayedRows) {
+
+        const row = document.createElement('tr');
+
+        const cell = document.createElement('td');
+
+        cell.colSpan = 4;
+
+        cell.className =
+            'py-3 text-center text-xs text-neutral-400';
+
+        cell.textContent =
+            `Showing the first ${maxDisplayedRows} of ` +
+            `${report.outliers.length} outliers.`;
+
+        row.appendChild(cell);
+
+        tbody.appendChild(row);
+    }
+}
 
     function updateUI() {
       if (!currentData) return;
