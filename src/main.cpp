@@ -9,6 +9,9 @@
 #include "auth/session.hpp"
 #include "analytics/statistics.hpp"
 #include "cleaning/quality.hpp"
+#include "cleaning/imputer.hpp"
+#include "cleaning/row_filter.hpp"
+#include "cleaning/csv_export.hpp"
 #include <limits>
 #include <locale>
 #include <utility>
@@ -121,6 +124,8 @@ std::string trim_cell(const std::string& s) {
 }
 
 // Built-in Synthetic E-Commerce Dataset Generator (Solves having no SQL data)
+
+
 // ============================================
 // DATA CLEANING - REUSABLE CSV TABLE PARSER
 // ============================================
@@ -308,7 +313,9 @@ std::string quality_to_json(
             report.missing.byColumn.at(i);
 
         const double missing_pct =
-            100.0 * missing / table.rows.size();
+          table.rows.empty()
+        ? std::numeric_limits<double>::quiet_NaN()
+        : 100.0 * missing / table.rows.size();
 
         json << "{";
 
@@ -329,6 +336,236 @@ std::string quality_to_json(
     }
 
     json << "]";
+
+    json << "}";
+
+    return json.str();
+}
+// ============================================
+// DATA CLEANING ENGINE INTEGRATION
+// ============================================
+
+std::string clean_table_to_json(
+    CleaningTable table,
+    const std::string& action,
+    const std::string& column_text
+) {
+    const std::size_t original_rows =
+        table.rows.size();
+
+    std::size_t filled_cells = 0;
+
+    // ----------------------------------------
+    // OPERATION 1: DROP MISSING ROWS
+    // ----------------------------------------
+
+    if (action == "drop_missing") {
+
+        auto result = Cleaning::dropIncomplete(
+            table.headers,
+            table.rows
+        );
+
+        table.rows = std::move(result.kept);
+    }
+
+    // ----------------------------------------
+    // OPERATION 2: DROP DUPLICATE ROWS
+    // ----------------------------------------
+
+    else if (action == "drop_duplicates") {
+
+        const auto duplicates =
+            Cleaning::detectDuplicates(
+                table.headers,
+                table.rows
+            );
+
+        std::vector<bool> remove(
+            table.rows.size(),
+            false
+        );
+
+        // Duplicate row numbers are one-based
+        for (const auto& duplicate : duplicates) {
+
+            if (duplicate.row == 0 ||
+                duplicate.row > table.rows.size()) {
+
+                throw std::logic_error(
+                    "Invalid duplicate row index"
+                );
+            }
+
+            remove[duplicate.row - 1] = true;
+        }
+
+        std::vector<Cleaning::Row> unique_rows;
+
+        unique_rows.reserve(table.rows.size());
+
+        for (std::size_t i = 0;
+             i < table.rows.size();
+             ++i) {
+
+            if (!remove[i]) {
+                unique_rows.push_back(
+                    std::move(table.rows[i])
+                );
+            }
+        }
+
+        table.rows = std::move(unique_rows);
+    }
+
+    // ----------------------------------------
+    // OPERATION 3: IMPUTATION
+    // ----------------------------------------
+
+    else if (
+        action == "mean" ||
+        action == "median" ||
+        action == "mode"
+    ) {
+        if (column_text.empty()) {
+
+            throw std::invalid_argument(
+                "Column index is required"
+            );
+        }
+
+        // Validate the column index
+        if (column_text.find_first_not_of(
+                "0123456789"
+            ) != std::string::npos) {
+
+            throw std::invalid_argument(
+                "Invalid column index"
+            );
+        }
+
+        std::size_t column = 0;
+
+        try {
+            const auto parsed =
+                std::stoull(column_text);
+
+            if (parsed >= table.headers.size()) {
+                throw std::invalid_argument(
+                    "Column index out of range"
+                );
+            }
+
+            column = static_cast<std::size_t>(
+                parsed
+            );
+        }
+        catch (const std::out_of_range&) {
+
+            throw std::invalid_argument(
+                "Column index out of range"
+            );
+        }
+
+        Cleaning::Method method =
+            Cleaning::Method::Mean;
+
+        if (action == "median") {
+            method = Cleaning::Method::Median;
+        }
+        else if (action == "mode") {
+            method = Cleaning::Method::Mode;
+        }
+
+        // Count cells that need replacement
+        std::size_t largest_cell = 0;
+
+        for (const auto& row : table.rows) {
+
+            if (Cleaning::isMissing(row[column])) {
+                ++filled_cells;
+            }
+
+            largest_cell = std::max(
+                largest_cell,
+                row[column].size()
+            );
+        }
+
+        // Prevent excessive expansion during
+        // text-based mode imputation
+        constexpr std::size_t MAX_FILL_BYTES =
+            10 * 1024 * 1024;
+
+        if (action == "mode" &&
+            filled_cells > 0 &&
+            largest_cell >
+                MAX_FILL_BYTES / filled_cells) {
+
+            throw std::invalid_argument(
+                "Imputation exceeds output limit"
+            );
+        }
+
+        table.rows = Cleaning::impute(
+            table.headers,
+            std::move(table.rows),
+            column,
+            method
+        );
+    }
+
+    // ----------------------------------------
+    // INVALID OPERATION
+    // ----------------------------------------
+
+    else {
+
+        throw std::invalid_argument(
+            "Unsupported cleaning operation"
+        );
+    }
+
+    // Generate cleaned CSV
+    const std::string cleaned_csv =
+        Cleaning::exportCSV(
+            table.headers,
+            table.rows
+        );
+
+    // Recalculate data quality
+    const std::string quality =
+        quality_to_json(table);
+
+    // Generate JSON response
+    std::ostringstream json;
+
+    json << "{";
+
+    json << "\"success\":true";
+
+    json << ",\"action\":\""
+         << escape_json(action)
+         << "\"";
+
+    json << ",\"original_rows\":"
+         << original_rows;
+
+    json << ",\"remaining_rows\":"
+         << table.rows.size();
+
+    json << ",\"removed_rows\":"
+         << original_rows - table.rows.size();
+
+    json << ",\"filled_cells\":"
+         << filled_cells;
+
+    json << ",\"quality\":"
+         << quality;
+
+    json << ",\"cleaned_csv\":\""
+         << escape_json(cleaned_csv)
+         << "\"";
 
     json << "}";
 
@@ -624,9 +861,119 @@ svr.Post("/api/quality",
         }
     }
 );
-    svr.Get("/api/sample", [](const httplib::Request&, httplib::Response& res) {
-        res.set_content(analyze_csv_to_json(generate_sample_csv(1000)), "application/json");
-    });
+// ============================================
+// PROTECTED DATA CLEANING API
+// ============================================
+
+svr.Post("/api/clean",
+    [&](const httplib::Request& req,
+        httplib::Response& res) {
+
+        // Validate authentication
+        {
+            std::lock_guard<std::mutex> lock(
+                serviceMutex
+            );
+
+            if (!sessions.validateSession(
+                    bearer(req)
+                )) {
+
+                error(
+                    res,
+                    401,
+                    "Unauthorized: Valid session token required"
+                );
+
+                return;
+            }
+        }
+
+        try {
+
+            // Validate operation parameter
+            if (!req.has_param("action")) {
+
+                error(
+                    res,
+                    400,
+                    "Cleaning action is required"
+                );
+
+                return;
+            }
+
+            const std::string action =
+                req.get_param_value("action");
+
+            const std::string column =
+                req.has_param("column")
+                    ? req.get_param_value("column")
+                    : "";
+
+            // Parse the original CSV
+            auto table =
+                parse_cleaning_csv(req.body);
+
+            // Execute cleaning operation
+            const auto result =
+                clean_table_to_json(
+                    std::move(table),
+                    action,
+                    column
+                );
+
+            res.set_content(
+                result,
+                "application/json"
+            );
+        }
+        catch (const std::invalid_argument& e) {
+
+            error(res, 400, e.what());
+
+        }
+        catch (const std::out_of_range&) {
+
+            error(
+                res,
+                400,
+                "Invalid column selection"
+            );
+
+        }
+        catch (const std::overflow_error&) {
+
+            error(
+                res,
+                400,
+                "Numeric calculation overflow"
+            );
+
+        }
+        catch (const std::exception&) {
+
+            error(
+                res,
+                500,
+                "Unable to complete data cleaning"
+            );
+        }
+    }
+);
+
+    svr.Get("/api/sample",
+    [](const httplib::Request&,
+       httplib::Response& res) {
+
+        res.set_content(
+            analyze_csv_to_json(
+                generate_sample_csv(1000)
+            ),
+            "application/json"
+        );
+    }
+);
     std::cout << "PulseML secure authentication development server on http://localhost:8080\n";
     return svr.listen("127.0.0.1", 8080) ? 0 : 1;
 }
