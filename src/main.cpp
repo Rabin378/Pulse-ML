@@ -47,6 +47,8 @@ struct ColumnStats {
     std::string name;
     Analytics::StatisticsResult result;
     std::vector<double> values;
+    std::vector<std::size_t> sampleRows;
+
 };
 
 // JSON does not support NaN or infinity.
@@ -883,6 +885,7 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
     }
     size_t num_cols = headers.size();
     std::vector<std::vector<double>> numeric_cols(num_cols);
+    std::vector<std::vector<std::size_t>> sampleRows(num_cols);
     std::vector<size_t> missing(num_cols, 0), invalid(num_cols, 0);
     std::vector<std::vector<std::string>> preview_rows;
     size_t total_rows = 0;
@@ -900,7 +903,13 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
                 size_t used = 0;
                 double val = std::stod(cell, &used);
                 if (used == cell.size() && std::isfinite(val)) {
-                    numeric_cols[i].push_back(val);
+           // Preserve dataset row positions for visualization
+           if (sampleRows[i].size() < 100) {
+          sampleRows[i].push_back(total_rows + 1);
+       }
+
+          // Store the numeric observation
+            numeric_cols[i].push_back(val);
                     continue;
                 }
             } catch (const std::invalid_argument&) {} catch (const std::out_of_range&) {}
@@ -927,6 +936,7 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
         st.result.missing = missing[i];
         st.result.invalid = invalid[i];
         st.values = std::move(vals);
+        st.sampleRows = std::move(sampleRows[i]);
         stats_list.push_back(std::move(st));
     }
 
@@ -959,6 +969,17 @@ std::string analyze_csv_to_json(const std::string& csv_text) {
         json << ",\"p95\":"; write_number(json, r.p95);
         json << ",\"skewness\":"; write_number(json, r.skewness);
         json << ",\"kurtosis\":"; write_number(json, r.kurtosis);
+        json << ",\"sample_rows\":[";
+
+     for (std::size_t j = 0; j < s.sampleRows.size(); ++j) {
+    if (j > 0) {
+        json << ",";
+    }
+
+    json << s.sampleRows[j];
+    }
+
+     json << "]";
         json << ",\"sample\":[";
         size_t limit = std::min<size_t>(100, s.values.size());
         for (size_t j = 0; j < limit; ++j) {
