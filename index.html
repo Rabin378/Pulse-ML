@@ -382,6 +382,168 @@ button:disabled {
         transition-duration: 0.01ms !important;
     }
 }
+/* ============================================
+   PULSEML WORKSPACE NAVIGATION
+============================================= */
+
+#workspaceNavigation {
+
+    min-width: 0;
+
+    overflow: hidden;
+
+    border-top: 2px solid #76B900;
+}
+
+.workspace-tabs {
+
+    display: flex;
+
+    align-items: stretch;
+
+    overflow-x: auto;
+
+    background: #0A0A0A;
+
+    scrollbar-width: thin;
+
+    scrollbar-color: #525252 #111111;
+
+    -webkit-overflow-scrolling: touch;
+}
+
+.workspace-tab {
+
+    flex: 1 0 auto;
+
+    min-height: 54px;
+
+    padding: 16px 22px;
+
+    border-bottom: 3px solid transparent;
+
+    background: transparent;
+
+    color: #A3A3A3;
+
+    font-family: Inter, sans-serif;
+
+    font-size: 12px;
+
+    font-weight: 700;
+
+    text-transform: uppercase;
+
+    letter-spacing: 0.05em;
+
+    white-space: nowrap;
+
+    cursor: pointer;
+
+    transition:
+        color 0.2s ease,
+        background 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.workspace-tab:not(:disabled):hover {
+
+    background: #191919;
+
+    color: #FFFFFF;
+}
+
+.workspace-tab[aria-selected="true"] {
+
+    color: #8CE000;
+
+    background: #171D10;
+
+    border-bottom-color: #76B900;
+}
+
+.workspace-tab:disabled {
+
+    opacity: 0.4;
+
+    cursor: not-allowed;
+}
+
+.workspace-tab:focus-visible {
+
+    outline: 2px solid #8CE000;
+
+    outline-offset: -4px;
+}
+
+#workspacePanels {
+
+    min-width: 0;
+}
+
+.workspace-panel {
+
+    min-width: 0;
+}
+
+.workspace-panel[hidden] {
+
+    display: none !important;
+}
+
+.workspace-panel > * + * {
+
+    margin-top: 24px;
+}
+
+.workspace-panel:focus-visible {
+
+    outline: 1px solid #76B900;
+
+    outline-offset: 5px;
+}
+
+/* Mobile navigation */
+
+@media (max-width: 767px) {
+
+    .workspace-tabs {
+
+        display: grid;
+
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+
+        overflow-x: visible;
+    }
+
+    .workspace-tab {
+
+        padding: 12px 5px;
+
+        min-height: 48px;
+
+        font-size: 10px;
+
+        letter-spacing: 0;
+
+        white-space: normal;
+
+        overflow-wrap: anywhere;
+    }
+
+    .workspace-panel > * + * {
+
+        margin-top: 16px;
+    }
+}
+
+@media (max-width: 359px) {
+
+    .workspace-tabs {
+
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
     </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#76B900] selection:text-black">
@@ -598,10 +760,177 @@ button:disabled {
         </button>
       </div>
     </div>
+    <!-- ============================================
+     PULSEML WORKSPACE NAVIGATION
+============================================= -->
 
+<section id="workspaceNavigation"
+         class="bg-[#111111] border border-[#262626]">
+
+  <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[#262626]">
+
+    <div>
+
+      <div class="text-[10px] font-mono tracking-[0.2em] text-[#8CE000] uppercase">
+        PulseML Workspace
+      </div>
+
+      <h2 id="workspaceViewTitle"
+          class="text-lg font-extrabold text-white mt-1">
+
+        Overview
+
+      </h2>
+
+    </div>
+
+    <span id="workspaceViewStatus"
+          class="text-[11px] font-mono uppercase text-neutral-400">
+
+      Awaiting dataset
+
+    </span>
+
+  </div>
+
+  <!-- Navigation Tabs -->
+
+  <div id="workspaceTabList"
+       class="workspace-tabs"
+       role="tablist"
+       aria-label="Data science workspace">
+
+    <button type="button"
+            id="workspaceTab-overview"
+            data-view="overview"
+            role="tab"
+            aria-selected="true"
+            class="workspace-tab">
+
+      Overview
+
+    </button>
+
+    <button type="button"
+            id="workspaceTab-cleaning"
+            data-view="cleaning"
+            role="tab"
+            aria-selected="false"
+            class="workspace-tab"
+            disabled>
+
+      Cleaning
+
+    </button>
+
+    <button type="button"
+            id="workspaceTab-outliers"
+            data-view="outliers"
+            role="tab"
+            aria-selected="false"
+            class="workspace-tab"
+            disabled>
+
+      Outliers
+
+    </button>
+
+    <button type="button"
+            id="workspaceTab-visualization"
+            data-view="visualization"
+            role="tab"
+            aria-selected="false"
+            class="workspace-tab"
+            disabled>
+
+      Visualization
+
+    </button>
+
+    <button type="button"
+            id="workspaceTab-statistics"
+            data-view="statistics"
+            role="tab"
+            aria-selected="false"
+            class="workspace-tab"
+            disabled>
+
+      Statistics
+
+    </button>
+
+    <button type="button"
+            id="workspaceTab-preview"
+            data-view="preview"
+            role="tab"
+            aria-selected="false"
+            class="workspace-tab"
+            disabled>
+
+      Data Preview
+
+    </button>
+
+  </div>
+
+</section>
+
+<!-- Dashboard panels are initialized by JavaScript -->
+
+<div id="workspacePanels">
+
+  <div id="workspacePanel-overview"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-overview"
+       tabindex="0"
+       class="workspace-panel">
+  </div>
+
+  <div id="workspacePanel-cleaning"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-cleaning"
+       tabindex="0"
+       class="workspace-panel"
+       hidden>
+  </div>
+
+  <div id="workspacePanel-outliers"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-outliers"
+       tabindex="0"
+       class="workspace-panel"
+       hidden>
+  </div>
+
+  <div id="workspacePanel-visualization"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-visualization"
+       tabindex="0"
+       class="workspace-panel"
+       hidden>
+  </div>
+
+  <div id="workspacePanel-statistics"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-statistics"
+       tabindex="0"
+       class="workspace-panel"
+       hidden>
+  </div>
+
+  <div id="workspacePanel-preview"
+       role="tabpanel"
+       aria-labelledby="workspaceTab-preview"
+       tabindex="0"
+       class="workspace-panel"
+       hidden>
+  </div>
+
+ </div>
     <!-- 4 Hardware KPI Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="nv-card p-5 border-t-2 border-t-[#76B900]">
+     <div id="hardwareKpis"
+     class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+           <div class="nv-card p-5 border-t-2 border-t-[#76B900]">
         <div class="text-[11px] font-mono uppercase text-neutral-400">Records Processed</div>
         <div id="kpiRows" class="text-3xl font-black text-white mt-1 font-mono">0</div>
         <div class="text-[11px] font-mono text-[#76B900] mt-1">STL CONTIGUOUS MEMORY</div>
@@ -1535,8 +1864,9 @@ button:disabled {
 </section>
 
     <!-- Visualization Studio & Diagnostics -->
-    <div class="grid lg:grid-cols-12 gap-6">
-      <section class="lg:col-span-8 nv-card p-6">
+   <div id="visualizationStudio"
+     class="grid lg:grid-cols-12 gap-6">    
+       <section class="lg:col-span-8 nv-card p-6">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-[#262626]">
           <div>
             <h3 class="text-base font-extrabold uppercase tracking-wide text-white">Telemetry Visualizer</h3>
@@ -1598,7 +1928,8 @@ button:disabled {
       <div id="summaryGrid"></div>
     </section>
     <!-- Tabbed Statistical Summary & Raw Data -->
-    <section class="nv-card overflow-hidden">
+    <section id="legacyStatisticsSection"
+         class="nv-card overflow-hidden">
       <div class="flex items-center justify-between px-6 pt-4 border-b border-[#262626] bg-[#0D0D0D]">
         <div class="flex gap-6">
           <button id="tabStatsBtn" onclick="switchTab('stats')" class="pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-[#76B900] text-white">
@@ -2016,6 +2347,9 @@ function companionEnabled() {
       // Clear uploaded and processed data
        cleaningState = null;
        currentData = null;
+       refreshWorkspaceNavigation();
+
+      activateWorkspaceView('overview');
 
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
       for (const id of ['statsBody','previewHead','previewBody','colSelect']) el(id).replaceChildren();
@@ -2105,6 +2439,7 @@ function companionEnabled() {
        cleaningState = null;
        clearQualityDashboard();
        currentData = data;
+       activateWorkspaceView('overview');
       const ms = (performance.now() - t0).toFixed(1);
       document.getElementById('datasetTitle').innerText = 'synthetic_ecommerce_1000.csv';
       document.getElementById('status').innerText = `PROFILED ${currentData.total_rows.toLocaleString()} ROWS IN ${ms} MS`;
@@ -2203,7 +2538,8 @@ cleaningState = {
 };
 
 // Store statistical analysis
-currentData = data;
+  currentData = data;
+  activateWorkspaceView('overview');
 
         const ms = (performance.now() - t0).toFixed(1);
 
@@ -2659,6 +2995,7 @@ function resetCleaningControls() {
 // Populate available dataset columns
 
 function initializeCleaningControls() {
+  refreshWorkspaceNavigation();
 
     if (!cleaningState ||
         !cleaningState.quality ||
@@ -4980,6 +5317,7 @@ async function downloadCleanedCSV() {
     }
 }
     function updateUI() {
+      refreshWorkspaceNavigation();
       if (!currentData) return;
       document.getElementById('kpiRows').innerText = currentData.total_rows.toLocaleString();
       document.getElementById('kpiCols').innerText = currentData.stats.length;
@@ -5019,15 +5357,446 @@ async function downloadCleanedCSV() {
 
       renderChart();
     }
+    // ============================================
+// PULSEML WORKSPACE NAVIGATION ENGINE
+// ============================================
 
-    function switchTab(tab) {
-      const isStats = tab === 'stats';
-      document.getElementById('statsTab').classList.toggle('hidden', !isStats);
-      document.getElementById('previewTab').classList.toggle('hidden', isStats);
-      document.getElementById('tabStatsBtn').className = isStats ? 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-[#76B900] text-white' : 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-neutral-400';
-      document.getElementById('tabPreviewBtn').className = !isStats ? 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-[#76B900] text-white' : 'pb-3.5 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-neutral-400';
+let activeWorkspaceView = 'overview';
+
+let workspaceNavigationReady = false;
+
+
+const workspaceViewNames = {
+
+    overview: 'Overview',
+
+    cleaning: 'Data Cleaning',
+
+    outliers: 'Outlier Detection',
+
+    visualization: 'Visualization',
+
+    statistics: 'Advanced Statistics',
+
+    preview: 'Data Preview'
+};
+
+
+// Determine available workspace views
+
+function getWorkspaceAvailability() {
+
+    const hasData = Boolean(currentData);
+
+    const hasNumericData = Boolean(
+        currentData?.stats?.length
+    );
+
+    const hasUploadedData = Boolean(
+        hasData &&
+        cleaningState?.quality &&
+        verified &&
+        getToken()
+    );
+
+    return {
+
+        overview: true,
+
+        cleaning: hasUploadedData,
+
+        outliers:
+            hasUploadedData && hasNumericData,
+
+        visualization: hasNumericData,
+
+        statistics: hasData,
+
+        preview: hasData
+    };
+}
+
+
+// Update navigation button availability
+
+function refreshWorkspaceNavigation() {
+
+    if (!workspaceNavigationReady) {
+        return;
     }
 
+    const available = getWorkspaceAvailability();
+
+    const buttons = document.querySelectorAll(
+        '#workspaceTabList [data-view]'
+    );
+
+    for (const button of buttons) {
+
+        const view = button.dataset.view;
+
+        button.disabled = !available[view];
+
+        button.title = available[view]
+            ? workspaceViewNames[view]
+            : 'Load a compatible dataset to enable this view';
+    }
+
+    const status = el('workspaceViewStatus');
+
+    if (!currentData) {
+
+        status.textContent = 'Awaiting dataset';
+
+        status.style.color = '#A3A3A3';
+
+    } else if (cleaningState) {
+
+        status.textContent =
+            `${currentData.total_rows.toLocaleString()} rows · Uploaded CSV`;
+
+        status.style.color = '#8CE000';
+
+    } else {
+
+        status.textContent =
+            `${currentData.total_rows.toLocaleString()} rows · Sample data`;
+
+        status.style.color = '#FBBF24';
+    }
+
+    // Return to Overview when the active view
+    // is unavailable for the current dataset
+
+    if (!available[activeWorkspaceView]) {
+
+        activateWorkspaceView('overview');
+    }
+}
+
+
+// Activate a workspace view
+
+function activateWorkspaceView(view) {
+
+    if (!workspaceNavigationReady) {
+        return;
+    }
+
+    const available = getWorkspaceAvailability();
+
+    if (!Object.hasOwn(available, view) ||
+        !available[view]) {
+
+        return;
+    }
+
+    activeWorkspaceView = view;
+
+    const buttons = document.querySelectorAll(
+        '#workspaceTabList [data-view]'
+    );
+
+    for (const button of buttons) {
+
+        const selected =
+            button.dataset.view === view;
+
+        button.setAttribute(
+            'aria-selected',
+            String(selected)
+        );
+
+        button.tabIndex = selected ? 0 : -1;
+    }
+
+    // Show only the selected workspace panel
+
+    for (const key of Object.keys(workspaceViewNames)) {
+
+        const panel =
+            el(`workspacePanel-${key}`);
+
+        panel.hidden = key !== view;
+    }
+
+    // Update workspace heading
+
+    el('workspaceViewTitle').textContent =
+        workspaceViewNames[view];
+
+    // Resize charts after making their panel visible
+
+    requestAnimationFrame(() => {
+
+        if (activeWorkspaceView !== view) {
+            return;
+        }
+
+        if (
+            view === 'visualization' &&
+            chartInstance
+        ) {
+
+            chartInstance.resize();
+        }
+
+        if (
+            view === 'outliers' &&
+            outlierChartInstance
+        ) {
+
+            outlierChartInstance.resize();
+        }
+    });
+}
+
+
+// Keyboard navigation
+
+function handleWorkspaceKeyboard(event) {
+
+    const keys = [
+
+        'ArrowRight',
+
+        'ArrowLeft',
+
+        'Home',
+
+        'End'
+    ];
+
+    if (!keys.includes(event.key)) {
+        return;
+    }
+
+    const enabledButtons = [
+
+        ...document.querySelectorAll(
+            '#workspaceTabList button:not(:disabled)'
+        )
+    ];
+
+    if (!enabledButtons.length) {
+        return;
+    }
+
+    const index = enabledButtons.indexOf(
+        event.currentTarget
+    );
+
+    if (index < 0) {
+        return;
+    }
+
+    event.preventDefault();
+
+    let nextIndex = index;
+
+    if (event.key === 'ArrowRight') {
+
+        nextIndex =
+            (index + 1) % enabledButtons.length;
+    }
+
+    if (event.key === 'ArrowLeft') {
+
+        nextIndex =
+            (index - 1 + enabledButtons.length)
+            % enabledButtons.length;
+    }
+
+    if (event.key === 'Home') {
+        nextIndex = 0;
+    }
+
+    if (event.key === 'End') {
+
+        nextIndex = enabledButtons.length - 1;
+    }
+
+    const nextButton = enabledButtons[nextIndex];
+
+    nextButton.focus();
+
+    activateWorkspaceView(
+        nextButton.dataset.view
+    );
+}
+
+
+// Initialize the dashboard structure
+
+function initializeWorkspaceNavigation() {
+
+    if (workspaceNavigationReady) {
+        return;
+    }
+
+    // Map existing sections to their new panels
+
+    const sections = {
+
+        overview: [
+            'hardwareKpis',
+            'qualityDashboard'
+        ],
+
+        cleaning: [
+            'cleaningControls',
+            'comparisonDashboard'
+        ],
+
+        outliers: [
+            'outlierDashboard'
+        ],
+
+        visualization: [
+            'visualizationStudio'
+        ],
+
+        statistics: [
+            'distribution',
+            'statsTab'
+        ],
+
+        preview: [
+            'previewTab'
+        ]
+    };
+
+    // Verify every required element before moving anything
+
+    const required = [
+
+        'workspaceTabList',
+
+        'workspaceViewTitle',
+
+        'workspaceViewStatus',
+
+        'legacyStatisticsSection',
+
+        ...Object.values(sections).flat(),
+
+        ...Object.keys(sections).map(
+            key => `workspacePanel-${key}`
+        ),
+
+        ...Object.keys(sections).map(
+            key => `workspaceTab-${key}`
+        )
+    ];
+
+    const missing = required.filter(
+        id => !document.getElementById(id)
+    );
+
+    if (missing.length) {
+
+        console.error(
+            'Workspace navigation missing elements:',
+            missing
+        );
+
+        el('workspaceNavigation')?.classList.add('hidden');
+
+        return;
+    }
+
+    // Move existing DOM elements without recreating them
+
+    for (const [view, ids] of Object.entries(sections)) {
+
+        const panel = el(`workspacePanel-${view}`);
+
+        for (const id of ids) {
+
+            panel.appendChild(el(id));
+        }
+    }
+
+    // Statistics and preview are now separate panels
+
+    el('statsTab').classList.remove('hidden');
+
+    el('previewTab').classList.remove('hidden');
+
+    el('statsTab').classList.add('nv-card');
+
+    el('previewTab').classList.add('nv-card');
+
+    // Hide redundant old statistics navigation
+
+    el('legacyStatisticsSection').classList.add(
+        'hidden'
+    );
+
+    // Connect the navigation buttons
+
+    const buttons = document.querySelectorAll(
+        '#workspaceTabList [data-view]'
+    );
+
+    for (const button of buttons) {
+
+        const view = button.dataset.view;
+
+        button.setAttribute(
+            'aria-controls',
+            `workspacePanel-${view}`
+        );
+
+        button.addEventListener('click', () => {
+
+            activateWorkspaceView(view);
+        });
+
+        button.addEventListener(
+            'keydown',
+            handleWorkspaceKeyboard
+        );
+    }
+
+    workspaceNavigationReady = true;
+
+    refreshWorkspaceNavigation();
+
+    activateWorkspaceView('overview');
+
+    console.log(
+        '[PulseML] Workspace navigation initialized'
+    );
+ }
+    
+    function switchTab(tab) {
+
+    if (workspaceNavigationReady) {
+
+        activateWorkspaceView(
+            tab === 'stats'
+                ? 'statistics'
+                : 'preview'
+        );
+
+        return;
+    }
+
+    // Fallback for the original interface
+
+    const isStats = tab === 'stats';
+
+    el('statsTab').classList.toggle(
+        'hidden',
+        !isStats
+    );
+
+    el('previewTab').classList.toggle(
+        'hidden',
+        isStats
+    );
+}
     function clearDistribution() {
       el('distribution').hidden = true;
       for (const id of ['boxName','boxNote','boxTrack','summaryGrid']) el(id).replaceChildren();
@@ -5116,6 +5885,23 @@ async function downloadCleanedCSV() {
     function subscribeNewsletter(e) { e.preventDefault(); e.target.reset(); showToast('Newsletter service is not available yet'); }
 
     initAuth();
+
+    // ============================================
+// START PULSEML WORKSPACE NAVIGATION
+// ============================================
+
+if (document.readyState === 'loading') {
+
+    document.addEventListener(
+        'DOMContentLoaded',
+        initializeWorkspaceNavigation,
+        { once: true }
+    );
+
+} else {
+
+    initializeWorkspaceNavigation();
+}
   </script>
 </body>
 </html>
