@@ -341,6 +341,185 @@
       </div>
     </div>
 
+    
+<!-- DATA QUALITY DASHBOARD -->
+<section id="qualityDashboard"
+         class="hidden nv-card p-5 sm:p-6">
+
+  <!-- Dashboard Header -->
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-[#262626]">
+
+    <div>
+      <div class="text-[10px] font-mono tracking-[0.2em] text-[#8CE000] uppercase mb-1">
+        Data Cleaning Studio
+      </div>
+
+      <h3 class="text-lg font-extrabold uppercase tracking-wide text-white">
+        Data Quality Overview
+      </h3>
+
+      <p class="text-xs text-neutral-400 mt-1">
+        Dataset completeness, duplicate records and missing value diagnostics.
+      </p>
+    </div>
+
+    <div id="qualityStatus"
+         role="status"
+         aria-live="polite"
+         class="text-xs font-mono text-[#8CE000]">
+      READY
+    </div>
+
+  </div>
+
+  <!-- Quality Metrics -->
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+    <!-- Completeness -->
+
+    <div class="bg-black border border-[#262626] p-5">
+
+      <div class="text-[11px] uppercase font-mono text-neutral-400">
+        Data Completeness
+      </div>
+
+      <div id="qualityCompleteness"
+           class="text-3xl font-black font-mono text-[#8CE000] mt-2">
+        —
+      </div>
+
+      <div class="h-1.5 bg-neutral-800 mt-4 overflow-hidden">
+        <div id="completenessBar"
+             class="h-full bg-[#76B900] transition-all duration-500"
+             style="width: 0%">
+        </div>
+      </div>
+
+      <p class="text-[11px] text-neutral-400 mt-3">
+        Percentage of populated cells
+      </p>
+
+    </div>
+
+    <!-- Distinct Rows -->
+
+    <div class="bg-black border border-[#262626] p-5">
+
+      <div class="text-[11px] uppercase font-mono text-neutral-400">
+        Distinct Rows
+      </div>
+
+      <div id="qualityDistinct"
+           class="text-3xl font-black font-mono text-[#8CE000] mt-2">
+        —
+      </div>
+
+      <div class="h-1.5 bg-neutral-800 mt-4 overflow-hidden">
+        <div id="distinctBar"
+             class="h-full bg-[#76B900] transition-all duration-500"
+             style="width: 0%">
+        </div>
+      </div>
+
+      <p class="text-[11px] text-neutral-400 mt-3">
+        Percentage of distinct records
+      </p>
+
+    </div>
+
+    <!-- Missing Values -->
+
+    <div class="bg-black border border-[#262626] p-5">
+
+      <div class="text-[11px] uppercase font-mono text-neutral-400">
+        Missing Cells
+      </div>
+
+      <div id="qualityMissing"
+           class="text-3xl font-black font-mono text-amber-400 mt-2">
+        —
+      </div>
+
+      <div id="qualityAffected"
+           class="text-xs font-mono text-neutral-400 mt-4">
+        —
+      </div>
+
+      <p class="text-[11px] text-neutral-400 mt-3">
+        Empty or whitespace-only cells
+      </p>
+
+    </div>
+
+    <!-- Duplicate Rows -->
+
+    <div class="bg-black border border-[#262626] p-5">
+
+      <div class="text-[11px] uppercase font-mono text-neutral-400">
+        Duplicate Rows
+      </div>
+
+      <div id="qualityDuplicates"
+           class="text-3xl font-black font-mono text-red-400 mt-2">
+        —
+      </div>
+
+      <div id="qualityUniqueCount"
+           class="text-xs font-mono text-neutral-400 mt-4">
+        —
+      </div>
+
+      <p class="text-[11px] text-neutral-400 mt-3">
+        Repeated records after the first
+      </p>
+
+    </div>
+
+  </div>
+
+  <!-- Column Diagnostics -->
+
+  <div class="mt-6 pt-5 border-t border-[#262626]">
+
+    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+
+      <h4 class="text-sm font-extrabold uppercase text-white">
+        Column Quality Diagnostics
+      </h4>
+
+      <span id="qualityColumnCount"
+            class="text-xs font-mono text-neutral-400">
+        —
+      </span>
+
+    </div>
+
+    <div class="overflow-x-auto">
+
+      <table class="w-full text-left text-sm">
+
+        <thead>
+          <tr class="border-b border-[#262626] text-neutral-400 font-mono text-xs uppercase">
+            <th class="py-3 px-3">Column</th>
+            <th class="py-3 px-3">Missing</th>
+            <th class="py-3 px-3">Missing %</th>
+            <th class="py-3 px-3">Status</th>
+          </tr>
+        </thead>
+
+        <tbody id="qualityColumnBody">
+        </tbody>
+
+      </table>
+
+    </div>
+
+  </div>
+
+</section>
+
     <!-- Visualization Studio & Diagnostics -->
     <div class="grid lg:grid-cols-12 gap-6">
       <section class="lg:col-span-8 nv-card p-6">
@@ -761,6 +940,7 @@
     }
     function demoLogin() { closeAuthModal(); loadSample(); el('workspace').scrollIntoView({behavior:'smooth'}); }
     function resetWorkspace() {
+      clearQualityDashboard();
       clearDistribution();
       generation++;
       // Clear uploaded and processed data
@@ -853,6 +1033,7 @@
       if (run !== generation) return;
        // Public sample returns statistical JSON only
        cleaningState = null;
+       clearQualityDashboard();
        currentData = data;
       const ms = (performance.now() - t0).toFixed(1);
       document.getElementById('datasetTitle').innerText = 'synthetic_ecommerce_1000.csv';
@@ -955,6 +1136,8 @@ currentData = data;
 
         updateUI();
 
+        void loadQualityDashboard();
+
         showToast(`Analyzed ${file.name}`);
 
     } catch (error) {
@@ -1021,6 +1204,319 @@ currentData = data;
       mark('median','middle');
     }
 
+    let qualityRequestId = 0;
+
+
+// Clear the existing quality dashboard
+
+function clearQualityDashboard() {
+
+    qualityRequestId++;
+
+    el('qualityDashboard').classList.add('hidden');
+
+    el('qualityCompleteness').textContent = '—';
+    el('qualityDistinct').textContent = '—';
+    el('qualityMissing').textContent = '—';
+    el('qualityDuplicates').textContent = '—';
+
+    el('qualityAffected').textContent = '—';
+    el('qualityUniqueCount').textContent = '—';
+    el('qualityColumnCount').textContent = '—';
+
+    el('completenessBar').style.width = '0%';
+    el('distinctBar').style.width = '0%';
+
+    el('qualityColumnBody').replaceChildren();
+
+    el('qualityStatus').textContent = 'READY';
+}
+
+
+// Format percentages
+
+function qualityPercent(value) {
+
+    if (!Number.isFinite(value)) {
+        return '—';
+    }
+
+    return value.toFixed(2) + '%';
+}
+
+
+// Update progress bars
+
+function updateQualityBar(id, value) {
+
+    const width = Number.isFinite(value)
+        ? Math.min(100, Math.max(0, value))
+        : 0;
+
+    el(id).style.width = width + '%';
+}
+
+
+// Render the quality report
+
+function renderQualityDashboard(report) {
+
+    el('qualityDashboard').classList.remove('hidden');
+
+    el('qualityCompleteness').textContent =
+        qualityPercent(report.completeness_pct);
+
+    el('qualityDistinct').textContent =
+        qualityPercent(report.distinct_rows_pct);
+
+    el('qualityMissing').textContent =
+        report.missing_cells.toLocaleString();
+
+    el('qualityDuplicates').textContent =
+        report.duplicate_rows.toLocaleString();
+
+    // Progress bars
+
+    updateQualityBar(
+        'completenessBar',
+        report.completeness_pct
+    );
+
+    updateQualityBar(
+        'distinctBar',
+        report.distinct_rows_pct
+    );
+
+    // Supporting information
+
+    el('qualityAffected').textContent =
+        `${report.affected_rows.toLocaleString()} affected rows`;
+
+    el('qualityUniqueCount').textContent =
+        `${report.distinct_rows.toLocaleString()} distinct rows`;
+
+    el('qualityColumnCount').textContent =
+        `${report.total_columns.toLocaleString()} COLUMNS`;
+
+    // Dynamic metric colors
+
+    el('qualityMissing').style.color =
+        report.missing_cells === 0
+            ? '#8CE000'
+            : '#FBBF24';
+
+    el('qualityDuplicates').style.color =
+        report.duplicate_rows === 0
+            ? '#8CE000'
+            : '#F87171';
+
+    // Clear old diagnostics
+
+    const tbody = el('qualityColumnBody');
+
+    tbody.replaceChildren();
+
+    // Render each column safely
+
+    for (const column of report.columns) {
+
+        const row = document.createElement('tr');
+
+        row.className =
+            'border-b border-[#262626] hover:bg-neutral-900';
+
+        const name = document.createElement('td');
+
+        name.className =
+            'py-3 px-3 text-white font-medium';
+
+        name.textContent = column.name;
+
+        const missing = document.createElement('td');
+
+        missing.className =
+            'py-3 px-3 font-mono text-neutral-300';
+
+        missing.textContent =
+            column.missing.toLocaleString();
+
+        const percentage = document.createElement('td');
+
+        percentage.className =
+            'py-3 px-3 font-mono text-neutral-300';
+
+        percentage.textContent =
+            qualityPercent(column.missing_pct);
+
+        const status = document.createElement('td');
+
+        status.className =
+            'py-3 px-3 font-mono text-xs font-bold';
+
+        if (column.missing === 0) {
+
+            status.textContent = 'COMPLETE';
+            status.style.color = '#8CE000';
+
+        } else {
+
+            status.textContent = 'MISSING VALUES';
+            status.style.color = '#FBBF24';
+        }
+
+        row.append(
+            name,
+            missing,
+            percentage,
+            status
+        );
+
+        tbody.appendChild(row);
+    }
+
+    // Overall status
+
+    const hasIssues =
+        report.missing_cells > 0 ||
+        report.duplicate_rows > 0;
+
+    el('qualityStatus').textContent =
+        hasIssues
+            ? 'REVIEW RECOMMENDED'
+            : 'NO MISSING OR DUPLICATE ROWS';
+
+    el('qualityStatus').style.color =
+        hasIssues
+            ? '#FBBF24'
+            : '#8CE000';
+}
+
+
+// Request quality analysis from the C++ backend
+
+async function loadQualityDashboard() {
+
+    if (!cleaningState ||
+        !verified ||
+        !getToken()) {
+
+        clearQualityDashboard();
+        return;
+    }
+
+    clearQualityDashboard();
+
+    const requestId = ++qualityRequestId;
+
+    const state = cleaningState;
+
+    const csv = state.currentCSV;
+
+    const token = getToken();
+
+    el('qualityDashboard').classList.remove('hidden');
+
+    el('qualityStatus').textContent =
+        'ANALYZING DATA...';
+
+    el('qualityStatus').style.color = '#8CE000';
+
+    try {
+
+        const response = await fetch('/api/quality', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'text/csv',
+                'Authorization': `Bearer ${token}`
+            },
+
+            body: csv,
+
+            cache: 'no-store'
+        });
+
+        // Ignore outdated responses
+
+        if (requestId !== qualityRequestId ||
+            state !== cleaningState ||
+            state.currentCSV !== csv ||
+            token !== getToken()) {
+
+            return;
+        }
+
+        // Handle expired authentication
+
+        if (response.status === 401) {
+
+            clearSession();
+
+            openAuthModal('login');
+
+            showToast(
+                'Session expired. Please sign in again.'
+            );
+
+            return;
+        }
+
+        const report = await readResponse(response);
+
+        if (requestId !== qualityRequestId ||
+            state !== cleaningState ||
+            state.currentCSV !== csv ||
+            token !== getToken()) {
+
+            return;
+        }
+
+        if (!report ||
+            !Array.isArray(report.columns) ||
+            typeof report.missing_cells !== 'number' ||
+            typeof report.duplicate_rows !== 'number') {
+
+            throw new Error(
+                'Invalid quality response from server.'
+            );
+        }
+
+        // Save report for future cleaning operations
+
+        cleaningState.quality = report;
+
+        renderQualityDashboard(report);
+
+    } catch (error) {
+
+        if (requestId !== qualityRequestId ||
+            state !== cleaningState ||
+            state.currentCSV !== csv ||
+            token !== getToken()) {
+
+            return;
+        }
+
+        console.error(
+            'Quality analysis failed:',
+            error
+        );
+
+        el('qualityStatus').textContent =
+            'QUALITY ANALYSIS FAILED';
+
+        el('qualityStatus').style.color =
+            '#F87171';
+
+        showToast(
+            `Quality analysis failed: ${error.message}`
+        );
+    }
+}
+
+
+    
     function updateUI() {
       if (!currentData) return;
       document.getElementById('kpiRows').innerText = currentData.total_rows.toLocaleString();
