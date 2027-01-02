@@ -223,7 +223,7 @@
             Launch Data Studio
           </a>
           <button onclick="demoLogin()" class="border border-white/30 hover:border-[#76B900] text-white hover:text-[#76B900] text-xs sm:text-sm font-bold uppercase tracking-wider px-6 py-3.5 transition">
-            Instant Demo Access
+            Explore Sample Data
           </button>
         </div>
       </div>
@@ -284,9 +284,9 @@
       <div>
         <div class="flex items-center gap-2.5">
           <span class="w-2.5 h-2.5 bg-[#76B900]"></span>
-          <h2 id="datasetTitle" class="font-extrabold text-white text-sm sm:text-base font-mono">synthetic_ecommerce_1000.csv</h2>
+          <h2 id="datasetTitle" class="font-extrabold text-white text-sm sm:text-base font-mono">No dataset loaded</h2>
         </div>
-        <p id="status" class="text-xs font-mono text-neutral-400 mt-1">Initializing C++17 compute core...</p>
+        <p id="status" class="text-xs font-mono text-neutral-400 mt-1">Sign in to upload your own CSV, or explore a public sample.</p>
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
@@ -451,7 +451,7 @@
     <section id="pricing" class="pt-8">
       <div class="mb-8">
         <span class="text-xs font-mono uppercase tracking-widest text-[#76B900]">LICENSING // COMPUTE</span>
-        <h2 class="text-2xl sm:text-3xl font-black uppercase text-white mt-1">Workspace Tiers</h2>
+        <h2 class="text-2xl sm:text-3xl font-black uppercase text-white mt-1">Workspace Tiers — Concept Preview</h2>
       </div>
       <div class="grid md:grid-cols-3 gap-6">
         <div class="nv-card p-6 flex flex-col justify-between">
@@ -480,7 +480,7 @@
               <li>+ JSON &amp; Telemetry Exports</li>
             </ul>
           </div>
-          <button onclick="demoLogin()" class="mt-6 w-full py-2.5 nv-btn-primary text-xs uppercase">Activate Pro Demo</button>
+          <button onclick="demoLogin()" class="mt-6 w-full py-2.5 nv-btn-primary text-xs uppercase">Explore Sample Data</button>
         </div>
 
         <div class="nv-card p-6 flex flex-col justify-between">
@@ -533,7 +533,7 @@
           <span class="px-2 py-0.5 bg-[#76B900] text-black font-black text-xs">P//</span>
           <span class="font-bold text-white uppercase">PULSEML COMPUTE</span>
         </div>
-        <p>© 2026 PulseML Inc. Engineered in ISO C++17.</p>
+        <p>© 2027 PulseML Project Engineered in ISO C++17.</p>
       </div>
     </div>
   </footer>
@@ -546,22 +546,22 @@
 
       <div class="grid grid-cols-2 bg-black p-1 border border-[#262626] mb-5 text-xs font-bold uppercase">
         <button id="tabLoginBtn" onclick="setAuthMode('login')" class="py-1.5 bg-[#76B900] text-black">Sign In</button>
-        <button id="tabSignupBtn" onclick="setAuthMode('signup')" class="py-1.5 text-neutral-400 hover:text-white">Test Session</button>
+        <button id="tabSignupBtn" onclick="setAuthMode('signup')" class="py-1.5 text-neutral-400 hover:text-white">Create Account</button>
       </div>
 
-      <p class="text-xs text-neutral-400 mb-3">Prototype only: use dummy credentials. Real account registration is not implemented.</p>
+      <p class="text-xs text-neutral-400 mb-3">Create an account or sign in. New passwords must be 15–128 UTF-8 bytes.</p>
       <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
         <div id="nameFieldGroup" class="hidden">
           <label class="block text-[11px] font-mono uppercase text-neutral-400 mb-1">Full Name</label>
-          <input id="authName" type="text" placeholder="Alex Mercer" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
+          <input id="authName" type="text" autocomplete="name" maxlength="100" placeholder="Alex Mercer" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
         </div>
         <div>
           <label class="block text-[11px] font-mono uppercase text-neutral-400 mb-1">Email</label>
-          <input id="authEmail" type="email" required placeholder="alex@company.com" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
+          <input id="authEmail" type="email" autocomplete="email" maxlength="254" required placeholder="alex@company.com" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
         </div>
         <div>
           <label class="block text-[11px] font-mono uppercase text-neutral-400 mb-1">Password</label>
-          <input id="authPassword" type="password" required placeholder="••••••••" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
+          <input id="authPassword" type="password" autocomplete="current-password" maxlength="128" required placeholder="••••••••" class="w-full bg-black border border-[#262626] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#76B900]" />
         </div>
         <button type="submit" id="authSubmitBtn" class="w-full nv-btn-primary py-2.5 text-xs uppercase">
           Access Workspace
@@ -570,7 +570,7 @@
 
       <div class="mt-4 pt-4 border-t border-[#262626]">
         <button onclick="demoLogin()" class="w-full bg-[#1A1A1A] hover:bg-[#242424] text-white text-xs font-bold uppercase py-2.5 border border-[#333333] transition">
-          Instant One-Click Demo Login
+          Explore Public Sample
         </button>
       </div>
     </div>
@@ -646,32 +646,55 @@
       setTimeout(() => t.classList.add('hidden'), 3000);
     }
 
-    function initAuth() {
-      localStorage.removeItem('pulseml_user'); // Remove legacy demo identity.
+    let authBusy = false;
+    let authMode = 'login';
+    let verified = false;
+    let generation = 0;
+    const el = id => document.getElementById(id);
+    const getToken = () => sessionStorage.getItem('pulseml_token');
+
+    async function initAuth() {
+      localStorage.removeItem('pulseml_user');
+      localStorage.removeItem('pulseml_history');
+      const token = getToken();
+      if (!token) { clearSession(); return; }
+      authBusy = true;
       try {
         const user = JSON.parse(sessionStorage.getItem('pulseml_user') || 'null');
-        if (user && typeof user.name === 'string' && sessionStorage.getItem('pulseml_token')) {
-          applyLoggedInUI(user);
-        } else { clearSession(); }
-      } catch { clearSession(); }
-      renderHistory();
+        if (!user || typeof user.email !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+          clearSession(); return;
+        }
+        const res = await fetch('/api/me', {headers: {Authorization: `Bearer ${token}`}, cache: 'no-store'});
+        if (res.status === 401) { clearSession(); showToast('Session expired. Sign in again.'); return; }
+        const data = await readResponse(res);
+        if (data.authenticated !== true) throw new Error('Session not verified');
+        applyLoggedInUI(user);
+      } catch (error) {
+        clearSession(); showToast(`Session verification failed: ${error.message}`);
+      } finally { authBusy = false; }
     }
 
     function openAuthModal(mode = 'login') {
+      if (authBusy || verified) return;
       setAuthMode(mode);
-      document.getElementById('authModal').classList.remove('hidden');
+      el('authModal').classList.remove('hidden');
     }
-    function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
-
+    function closeAuthModal() {
+      el('authModal').classList.add('hidden');
+      el('authPassword').value = '';
+    }
     function setAuthMode(mode) {
-      const isSignup = mode === 'signup';
-      document.getElementById('authModalTitle').innerText = isSignup ? 'Start Prototype Workspace' : 'Sign In to PulseML';
-      document.getElementById('authSubmitBtn').innerText = isSignup ? 'Start Test Session' : 'Access Workspace';
-      document.getElementById('nameFieldGroup').classList.toggle('hidden', !isSignup);
-      document.getElementById('tabLoginBtn').className = isSignup ? 'py-1.5 text-neutral-400' : 'py-1.5 bg-[#76B900] text-black';
-      document.getElementById('tabSignupBtn').className = isSignup ? 'py-1.5 bg-[#76B900] text-black' : 'py-1.5 text-neutral-400';
+      if (authBusy) return;
+      authMode = mode;
+      const signup = mode === 'signup';
+      el('authModalTitle').textContent = signup ? 'Create PulseML Account' : 'Sign In to PulseML';
+      el('authSubmitBtn').textContent = signup ? 'Create Account' : 'Access Workspace';
+      el('nameFieldGroup').classList.toggle('hidden', !signup);
+      el('authName').required = signup;
+      el('authPassword').autocomplete = signup ? 'new-password' : 'current-password';
+      el('tabLoginBtn').className = signup ? 'py-1.5 text-neutral-400' : 'py-1.5 bg-[#76B900] text-black';
+      el('tabSignupBtn').className = signup ? 'py-1.5 bg-[#76B900] text-black' : 'py-1.5 text-neutral-400';
     }
-
     async function readResponse(res) {
       let data;
       try { data = await res.json(); }
@@ -679,85 +702,86 @@
       if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       return data;
     }
-
-    let authBusy = false;
-    async function loginUser(email, password, name) {
-      if (authBusy) return;
-      authBusy = true;
-      const button = document.getElementById('authSubmitBtn');
-      button.disabled = true;
-      try {
-        const res = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: `${email}|${password}`
-        });
-        const data = await readResponse(res);
-        if (typeof data?.token !== 'string' || !data.token) throw new Error('Missing session token');
-        const user = { name, email: data.email || email };
-        sessionStorage.setItem('pulseml_token', data.token);
-        sessionStorage.setItem('pulseml_user', JSON.stringify(user));
-        applyLoggedInUI(user);
-        closeAuthModal();
-        document.getElementById('authPassword').value = '';
-        showToast(`Workspace session started: ${name}`);
-      } catch (error) {
-        console.error('Login failed:', error);
-        showToast(`Login failed: ${error.message}`);
-      } finally {
-        authBusy = false;
-        button.disabled = false;
-      }
-    }
-
     async function handleAuthSubmit(e) {
       e.preventDefault();
-      const email = document.getElementById('authEmail').value.trim();
-      const password = document.getElementById('authPassword').value;
-      const name = document.getElementById('authName').value.trim() || email.split('@')[0];
-      if (email.includes('|') || password.includes('|')) {
-        showToast('The | character is not supported by the prototype login API');
-        return;
+      if (authBusy || verified) return;
+      const email = el('authEmail').value.trim();
+      const password = el('authPassword').value;
+      const name = el('authName').value.trim();
+      const signup = authMode === 'signup';
+      const bytes = value => new TextEncoder().encode(value).length;
+      if (email.includes('|') || (signup && name.includes('|'))) {
+        showToast('Name and email cannot contain |'); return;
       }
-      await loginUser(email, password, name);
+      if (bytes(email) > 254 || bytes(password) > 128 || (signup && (!name || bytes(name) > 100 || bytes(password) < 15))) {
+        showToast('Check name, email and password length'); return;
+      }
+      authBusy = true;
+      el('authSubmitBtn').disabled = true;
+      let registered = false;
+      try {
+        const post = (path, body) => fetch(path, {method:'POST', headers:{'Content-Type':'text/plain'}, body, cache:'no-store'}).then(readResponse);
+        if (signup) {
+          await post('/api/register', `${name}|${email}|${password}`);
+          registered = true;
+        }
+        const data = await post('/api/login', `${email}|${password}`);
+        if (typeof data.token !== 'string' || !/^[a-f0-9]{64}$/.test(data.token)) throw new Error('Invalid session token');
+        const user = {email: data.email || email, name: (data.email || email).split('@')[0]};
+        sessionStorage.setItem('pulseml_token', data.token);
+        sessionStorage.setItem('pulseml_user', JSON.stringify(user));
+        resetWorkspace();
+        applyLoggedInUI(user);
+        closeAuthModal();
+        showToast(signup ? 'Account created and signed in' : 'Signed in successfully');
+      } catch (error) {
+        if (registered) { authBusy = false; setAuthMode('login'); showToast(`Account created. Please sign in: ${error.message}`); }
+        else showToast(error.message);
+      } finally { authBusy = false; el('authSubmitBtn').disabled = false; }
     }
-
-    async function demoLogin() {
-      // Prototype only: no real account verification on the current backend.
-      await loginUser('demo@pulseml.io', 'DemoTest123', 'Systems Architect');
-    }
-
-    function clearSession() {
-      sessionStorage.removeItem('pulseml_token');
-      sessionStorage.removeItem('pulseml_user');
-      localStorage.removeItem('pulseml_user');
-      document.getElementById('authLoggedIn').classList.add('hidden');
-      document.getElementById('authLoggedOut').classList.remove('hidden');
-    }
-
-    function logout() {
-      clearSession();
+    function demoLogin() { closeAuthModal(); loadSample(); el('workspace').scrollIntoView({behavior:'smooth'}); }
+    function resetWorkspace() {
+      generation++;
       currentData = null;
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-      for (const id of ['statsBody', 'previewHead', 'previewBody', 'colSelect']) {
-        document.getElementById(id).replaceChildren();
-      }
-      for (const id of ['diagBadge', 'diagSkew', 'diagRange', 'diagCV']) document.getElementById(id).innerText = '—';
-      document.getElementById('kpiRows').innerText = '0';
-      document.getElementById('kpiCols').innerText = '0';
-      document.getElementById('kpiLatency').innerText = '0 ms';
-      document.getElementById('datasetTitle').innerText = 'No dataset loaded';
-      document.getElementById('status').innerText = 'Signed out';
+      for (const id of ['statsBody','previewHead','previewBody','colSelect']) el(id).replaceChildren();
+      for (const id of ['diagBadge','diagSkew','diagRange','diagCV']) el(id).textContent = '—';
+      el('kpiRows').textContent = '0'; el('kpiCols').textContent = '0'; el('kpiLatency').textContent = '0 ms';
+      el('datasetTitle').textContent = 'No dataset loaded';
+      el('status').textContent = 'Select a dataset or explore the public sample';
       clearHistory();
-      showToast('Local session cleared');
     }
-
+    function clearSession() {
+      verified = false;
+      sessionStorage.removeItem('pulseml_token');
+      sessionStorage.removeItem('pulseml_user');
+      el('authLoggedIn').classList.add('hidden');
+      el('authLoggedOut').classList.remove('hidden');
+      resetWorkspace();
+    }
+    async function logout() {
+      if (authBusy) return;
+      authBusy = true;
+      const token = getToken();
+      generation++;
+      try {
+        if (token) {
+          const res = await fetch('/api/logout', {method:'POST', headers:{Authorization:`Bearer ${token}`}});
+          if (res.status !== 401) await readResponse(res);
+        }
+        clearSession(); showToast('Signed out');
+      } catch (error) {
+        showToast(`Logout not confirmed. Please retry: ${error.message}`);
+      } finally { authBusy = false; }
+    }
     function applyLoggedInUI(user) {
-      document.getElementById('authLoggedOut').classList.add('hidden');
-      document.getElementById('authLoggedIn').classList.remove('hidden');
-      document.getElementById('userNameDisplay').innerText = user.name;
-      document.getElementById('userEmailDisplay').innerText = user.email;
-      document.getElementById('userAvatar').innerText = user.name.charAt(0).toUpperCase();
+      verified = true;
+      el('authLoggedOut').classList.add('hidden');
+      el('authLoggedIn').classList.remove('hidden');
+      el('userNameDisplay').textContent = user.name || user.email.split('@')[0];
+      el('userEmailDisplay').textContent = user.email;
+      el('userAvatar').textContent = user.email.charAt(0).toUpperCase();
+      renderHistory();
     }
 
     function escapeHTML(value) {
@@ -765,15 +789,15 @@
     }
 
     function recordHistory(filename, rows, ms) {
-      const history = JSON.parse(localStorage.getItem('pulseml_history') || '[]');
+      const history = JSON.parse(sessionStorage.getItem('pulseml_history') || '[]');
       history.unshift({ filename, rows, ms });
-      localStorage.setItem('pulseml_history', JSON.stringify(history.slice(0, 6)));
+      sessionStorage.setItem('pulseml_history', JSON.stringify(history.slice(0, 6)));
       renderHistory();
     }
 
     function renderHistory() {
       const list = document.getElementById('historyList');
-      const history = JSON.parse(localStorage.getItem('pulseml_history') || '[]');
+      const history = JSON.parse(sessionStorage.getItem('pulseml_history') || '[]');
       if (!history.length) {
         list.innerHTML = '<li class="text-neutral-600">No runs recorded yet.</li>';
         return;
@@ -785,7 +809,7 @@
         </li>
       `).join('');
     }
-    function clearHistory() { localStorage.removeItem('pulseml_history'); renderHistory(); }
+    function clearHistory() { sessionStorage.removeItem('pulseml_history'); renderHistory(); }
 
     function handleDragOver(e) { e.preventDefault(); document.getElementById('dropZone').style.borderColor = '#76B900'; }
     function handleDragLeave(e) { e.preventDefault(); document.getElementById('dropZone').style.borderColor = '#262626'; }
@@ -796,17 +820,21 @@
     }
 
     async function loadSample() {
+      if (authBusy) return;
+      const run = ++generation;
       try {
       const t0 = performance.now();
       const res = await fetch('/api/sample');
-      currentData = await readResponse(res);
+      const data = await readResponse(res);
+      if (run !== generation) return;
+      currentData = data;
       const ms = (performance.now() - t0).toFixed(1);
       document.getElementById('datasetTitle').innerText = 'synthetic_ecommerce_1000.csv';
       document.getElementById('status').innerText = `PROFILED ${currentData.total_rows.toLocaleString()} ROWS IN ${ms} MS`;
       document.getElementById('kpiLatency').innerText = `${ms} ms`;
       recordHistory('synthetic_1000.csv', currentData.total_rows, ms);
       updateUI();
-      } catch (error) { document.getElementById('status').innerText = `ERROR: ${error.message}`; showToast(error.message); }
+      } catch (error) { if (run !== generation) return; document.getElementById('status').innerText = `ERROR: ${error.message}`; showToast(error.message); }
     }
 
    function uploadCSV(e) {
@@ -821,7 +849,10 @@
 
 async function processCSVFile(file) {
     const status = document.getElementById('status');
-
+    if (authBusy) return;
+    if (!verified || !getToken()) { openAuthModal('login'); showToast('Sign in before uploading a CSV'); return; }
+    const run = ++generation;
+    const token = getToken();
     try {
         // 1. Validate the file
         if (!file.name.toLowerCase().endsWith('.csv')) {
@@ -838,8 +869,7 @@ async function processCSVFile(file) {
         const text = await file.text();
         const t0 = performance.now();
 
-        const token = sessionStorage.getItem('pulseml_token');
-        if (!token) { openAuthModal('login'); throw new Error('Please sign in before uploading a CSV.'); }
+        if (run !== generation) return;
         // 3. Send data to the backend
         const res = await fetch('/api/analyze', {
             method: 'POST',
@@ -850,10 +880,11 @@ async function processCSVFile(file) {
             body: text
         });
 
+        if (run !== generation) return;
         if (res.status === 401) {
             clearSession();
             openAuthModal('login');
-            throw new Error('Session expired or invalid. Sign in and upload again.');
+            showToast('Session expired. Sign in and upload again.'); return;
         }
         const data = await readResponse(res);
 
@@ -863,6 +894,7 @@ async function processCSVFile(file) {
         }
 
         // 6. Update data only after success
+        if (run !== generation) return;
         currentData = data;
 
         const ms = (performance.now() - t0).toFixed(1);
@@ -883,6 +915,7 @@ async function processCSVFile(file) {
         showToast(`Analyzed ${file.name}`);
 
     } catch (error) {
+        if (run !== generation) return;
         console.error('CSV upload failed:', error);
 
         status.innerText = `ERROR: ${error.message}`;
@@ -1009,10 +1042,9 @@ async function processCSVFile(file) {
       showToast('Exported JSON Report');
     }
 
-    function subscribeNewsletter(e) { e.preventDefault(); e.target.reset(); showToast('Subscribed to Compute News'); }
+    function subscribeNewsletter(e) { e.preventDefault(); e.target.reset(); showToast('Newsletter service is not available yet'); }
 
     initAuth();
-    loadSample();
   </script>
 </body>
 </html>
