@@ -8,6 +8,7 @@
 #include "auth/user.hpp"
 #include "auth/session.hpp"
 #include "analytics/statistics.hpp"
+#include "cleaning/quality.hpp"
 #include <limits>
 #include <locale>
 #include <utility>
@@ -120,6 +121,219 @@ std::string trim_cell(const std::string& s) {
 }
 
 // Built-in Synthetic E-Commerce Dataset Generator (Solves having no SQL data)
+// ============================================
+// DATA CLEANING - REUSABLE CSV TABLE PARSER
+// ============================================
+
+struct CleaningTable {
+    Cleaning::Row headers;
+    std::vector<Cleaning::Row> rows;
+};
+
+CleaningTable parse_cleaning_csv(
+    const std::string& csv_text
+) {
+    CleaningTable table;
+
+    // Reject binary and invalid UTF-8 files
+    if (csv_text.compare(0, 8, "bplist00") == 0 ||
+        !valid_csv_text(csv_text)) {
+
+        throw std::invalid_argument(
+            "Upload a valid UTF-8 CSV file"
+        );
+    }
+
+    // Skip UTF-8 byte order mark
+    std::size_t pos =
+        csv_text.compare(0, 3, "\xEF\xBB\xBF") == 0
+        ? 3 : 0;
+
+    // Read headers
+    if (pos == csv_text.size() ||
+        !read_csv_record(
+            csv_text,
+            pos,
+            table.headers
+        )) {
+
+        throw std::invalid_argument(
+            "Empty CSV or invalid header"
+        );
+    }
+
+    // Validate column names
+    for (auto& header : table.headers) {
+        header = trim_cell(header);
+
+        if (header.empty()) {
+            throw std::invalid_argument(
+                "Empty column name"
+            );
+        }
+    }
+
+    // Limit the size of the expanded table
+    constexpr std::size_t MAX_COLUMNS = 1000;
+    constexpr std::size_t MAX_ROWS = 100000;
+    constexpr std::size_t MAX_CELLS = 1000000;
+
+    if (table.headers.size() > MAX_COLUMNS) {
+        throw std::invalid_argument(
+            "Too many columns"
+        );
+    }
+
+    // Read original data rows
+    while (pos < csv_text.size()) {
+
+        Cleaning::Row row;
+
+        if (!read_csv_record(csv_text, pos, row)) {
+            throw std::invalid_argument(
+                "Invalid CSV quoting"
+            );
+        }
+
+        // Match the existing analysis parser
+        if (row.size() == 1 &&
+            trim_cell(row[0]).empty() &&
+            table.headers.size() != 1) {
+
+            continue;
+        }
+
+        if (row.size() != table.headers.size()) {
+            throw std::invalid_argument(
+                "Inconsistent CSV column count"
+            );
+        }
+
+        if (table.rows.size() >= MAX_ROWS ||
+            table.rows.size() >=
+                MAX_CELLS / table.headers.size()) {
+
+            throw std::invalid_argument(
+                "Dataset exceeds cleaning limits"
+            );
+        }
+
+        table.rows.push_back(std::move(row));
+    }
+
+    if (table.rows.empty()) {
+        throw std::invalid_argument(
+            "CSV contains no data rows"
+        );
+    }
+
+    return table;
+}
+// ============================================
+// DATA QUALITY JSON SERIALIZER
+// ============================================
+
+std::string quality_to_json(
+    const CleaningTable& table
+) {
+    const auto report = Cleaning::assessQuality(
+        table.headers,
+        table.rows
+    );
+
+    std::ostringstream json;
+
+    json.imbue(std::locale::classic());
+    json << std::setprecision(15);
+
+    json << "{";
+
+    json << "\"total_rows\":"
+         << table.rows.size();
+
+    json << ",\"total_columns\":"
+         << table.headers.size();
+
+    json << ",\"total_cells\":"
+         << table.rows.size() * table.headers.size();
+
+    json << ",\"missing_cells\":"
+         << report.missing.missingCells;
+
+    json << ",\"affected_rows\":"
+         << report.missing.affectedRows;
+
+    json << ",\"duplicate_rows\":"
+         << report.duplicateRows;
+
+    json << ",\"distinct_rows\":"
+         << table.rows.size() - report.duplicateRows;
+
+    // Completeness percentage
+    json << ",\"completeness_pct\":";
+
+    if (report.completenessPct.has_value()) {
+        write_number(
+            json,
+            *report.completenessPct
+        );
+    } else {
+        json << "null";
+    }
+
+    // Distinct rows percentage
+    json << ",\"distinct_rows_pct\":";
+
+    if (report.distinctRowsPct.has_value()) {
+        write_number(
+            json,
+            *report.distinctRowsPct
+        );
+    } else {
+        json << "null";
+    }
+
+    // Per-column missing value diagnostics
+    json << ",\"columns\":[";
+
+    for (std::size_t i = 0;
+         i < table.headers.size();
+         ++i) {
+
+        if (i > 0) {
+            json << ",";
+        }
+
+        const auto missing =
+            report.missing.byColumn.at(i);
+
+        const double missing_pct =
+            100.0 * missing / table.rows.size();
+
+        json << "{";
+
+        json << "\"index\":" << i;
+
+        json << ",\"name\":\""
+             << escape_json(table.headers[i])
+             << "\"";
+
+        json << ",\"missing\":"
+             << missing;
+
+        json << ",\"missing_pct\":";
+
+        write_number(json, missing_pct);
+
+        json << "}";
+    }
+
+    json << "]";
+
+    json << "}";
+
+    return json.str();
+}
 std::string generate_sample_csv(int rows = 500) {
     std::mt19937 gen(42);
     std::uniform_real_distribution<> ad_dist(100.0, 5000.0);
@@ -352,6 +566,64 @@ int main() {
         if (result.rfind(R"({"error":)", 0) == 0) res.status = 400;
         res.set_content(result, "application/json");
     });
+    // ============================================
+// PROTECTED DATA QUALITY API
+// ============================================
+
+svr.Post("/api/quality",
+    [&](const httplib::Request& req,
+        httplib::Response& res) {
+
+        // Validate user session
+        {
+            std::lock_guard<std::mutex> lock(
+                serviceMutex
+            );
+
+            if (!sessions.validateSession(
+                    bearer(req)
+                )) {
+
+                error(
+                    res,
+                    401,
+                    "Unauthorized: Valid session token required"
+                );
+
+                return;
+            }
+        }
+
+        // Process CSV outside the authentication lock
+        try {
+
+            const auto table =
+                parse_cleaning_csv(req.body);
+
+            const auto result =
+                quality_to_json(table);
+
+            res.set_content(
+                result,
+                "application/json"
+            );
+
+        }
+        catch (const std::invalid_argument& e) {
+
+            error(res, 400, e.what());
+
+        }
+        catch (const std::exception&) {
+
+            error(
+                res,
+                500,
+                "Unable to generate quality report"
+            );
+        }
+    }
+);
     svr.Get("/api/sample", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(analyze_csv_to_json(generate_sample_csv(1000)), "application/json");
     });
